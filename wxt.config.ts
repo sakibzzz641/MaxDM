@@ -6,6 +6,7 @@ export default defineConfig({
     name: 'MaxDM',
     description: 'Professional media/file grabber for any webpage',
     version: '1.0.0',
+    default_locale: 'en',
     action: {},
     icons: { 16: 'icon-16.png', 32: 'icon-32.png', 48: 'icon-48.png', 128: 'icon-128.png' },
     permissions: ['downloads', 'activeTab', 'scripting', 'storage', 'alarms'],
