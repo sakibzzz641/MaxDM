@@ -2,8 +2,8 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: B complete (manifest flake fixed). Phase F planned, not implemented. Do not start Phase C.
-- Current task: B done; awaiting user confirmation before Phase F.
+- Phase: F part 1 complete (F0 noise, F1 HLS parser, F2 stream grouping). Phase F part 2 (F3+) not started.
+- Current task: F0/F1/F2 done; awaiting next instruction. Do not start Phase C.
 - Last green commit: 094c498
 - Branch: main
 - B4 complete: classifier prefers pathname/filename/content-disposition extension before MIME; plain `text/html` no longer classified as downloadable document noise; background uses `onHeadersReceived` decisioning with tracked ext/MIME/non-other guard, min-size only for `video/audio/archive` and only when size is known (alist/dom/crawl exempt), and scan fallback via `scripting.executeScript`.

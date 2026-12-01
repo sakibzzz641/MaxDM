@@ -14,6 +14,7 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 - shared/types.ts - Resource, ResourceCandidate, Settings, CrawlState, FilterState, Category
 - shared/constants.ts - MIME/extension maps, defaults
 - shared/classifier.ts - classifyResource, extractFilename, parseContentDisposition
+- shared/hls.ts - pure HLS playlist parser (master/media), variants, segments, estimatedSize
 - shared/sniffer.ts - DOM extraction helpers
 - shared/crawlEngine.ts - crawl orchestration (to be refactored onto adapters)
 - shared/adapters/ - (NEW, Phase 3) activeTab, alist, directoryIndex, staticHtml
