@@ -49,12 +49,19 @@ export interface Settings {
   categories: Record<Category, boolean>;
   idmPath: string;
   onedMScheme: string;
-  defaultExternalFormat: 'url' | 'curl' | 'aria2c';
+  defaultExternalFormat: 'browser' | 'curl' | 'aria2c' | 'idm' | 'onedm';
   // Crawl settings
   crawlTimeoutMs: number;
   crawlConcurrency: number;
   crawlMaxPages: number;
   crawlUserAgent: string;
+  // Advanced Grabber settings
+  grabberDepth: 0 | 1 | 2;
+  grabberFollowRedirects: boolean;
+  grabberIncludeSubdomains: boolean;
+  // Sniffer settings
+  customExtensions: string[];
+  ignoredDomains: string[];
 }
 
 export interface CrawlItem {

@@ -20,6 +20,11 @@ const mockSettings: Settings = {
   crawlConcurrency: 5,
   crawlMaxPages: 100,
   crawlUserAgent: 'Mozilla/5.0',
+  grabberDepth: 1,
+  grabberFollowRedirects: true,
+  grabberIncludeSubdomains: false,
+  customExtensions: [],
+  ignoredDomains: [],
 };
 
 describe('Content-Script Sniffer', () => {

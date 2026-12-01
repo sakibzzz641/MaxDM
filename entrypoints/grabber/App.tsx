@@ -13,6 +13,8 @@ import { ActionButtons } from './components/ActionButtons';
 import { useSettings } from '../popup/hooks/useSettings';
 import { useTheme } from '../popup/hooks/useTheme';
 import { crawlEngine } from 'shared/crawlEngine';
+import { classifyResource } from 'shared/classifier';
+import { exportCurl, exportAria2c, exportIdm, exportOnedM } from 'shared/downloader';
 import type { GrabberSettings, FilterState, Resource, Category } from 'shared/types';
 import { DEFAULT_SETTINGS } from 'shared/constants';
 import { browser } from 'wxt/browser';
@@ -50,7 +52,7 @@ export function App() {
   const [showAddUrls, setShowAddUrls] = useState(false);
   const [addUrlsText, setAddUrlsText] = useState('');
 
-  const { resources: crawlResults, loading: crawlLoading, startCrawl, stopCrawl } = useCrawlState();
+  const { resources: crawlResults, loading: crawlLoading, startCrawl, stopCrawl, importTabResources } = useCrawlState();
   const { filteredResources, sortResources, applyFilters } = useFilterEngine(crawlResults, grabberSettings.filters, grabberSettings.enabledCategories);
   const { selection, toggleSelect, selectAll, clearSelection, selectedCount, totalSelectedSize } = useSelection(filteredResources);
 
@@ -58,11 +60,18 @@ export function App() {
   const resources = filteredResources;
 
   useEffect(() => {
-    // Initialize target URL from query param
+    // Initialize target URL and tabId from query params
     const params = new URLSearchParams(window.location.search);
     const url = params.get('url');
+    const tabId = params.get('tabId');
     if (url) {
       setGrabberSettings(prev => ({ ...prev, targetUrl: url }));
+    }
+    if (tabId) {
+      const tabIdNum = parseInt(tabId, 10);
+      if (!isNaN(tabIdNum)) {
+        importTabResources(tabIdNum);
+      }
     }
   }, []);
 
@@ -99,10 +108,33 @@ export function App() {
     setGrabberSettings(prev => ({ ...prev, targetUrl: '' }));
   };
 
-  const handleExport = () => {
+  const handleExport = (format: 'browser' | 'idm' | 'onedm' | 'aria2c' | 'curl' | 'txt') => {
     const selectedResources = filteredResources.filter(r => selection.has(r.id));
-    const urls = selectedResources.map(r => r.url).join('\n');
-    navigator.clipboard.writeText(urls);
+
+    if (format === 'txt') {
+      const urls = selectedResources.map(r => r.url).join('\n');
+      navigator.clipboard.writeText(urls);
+      return;
+    }
+
+    const lines: string[] = [];
+    for (const resource of filteredResources.filter(r => selection.has(r.id))) {
+      switch (format) {
+        case 'curl':
+          lines.push(exportCurl(resource, settings));
+          break;
+        case 'aria2c':
+          lines.push(exportAria2c(resource, settings));
+          break;
+        case 'idm':
+          lines.push(exportIdm(resource, settings));
+          break;
+        case 'onedm':
+          lines.push(exportOnedM(resource, settings));
+          break;
+      }
+    }
+    navigator.clipboard.writeText(lines.join('\n'));
   };
 
   return (

@@ -1,6 +1,6 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
-import { upsertResource } from '../shared/storage';
+import { upsertResource, reclassifyResourcesForTab } from '../shared/storage';
 import { classifyResource } from '../shared/classifier';
 import type { ResourceCandidate } from '../shared/types';
 
@@ -173,16 +173,10 @@ export default defineBackground(() => {
           sendResponse({ ok: false, resources: [] });
           return false;
         }
-        // Dynamic import for storage function
-        import('../shared/storage').then(({ getResourcesForTab }) => {
-          getResourcesForTab(tabId).then(resources => {
-            sendResponse({ ok: true, resources });
-          }).catch(err => {
-            console.error('[MaxDM] Failed to get resources for tab:', err);
-            sendResponse({ ok: false, resources: [] });
-          });
+        reclassifyResourcesForTab(tabId).then(resources => {
+          sendResponse({ ok: true, resources });
         }).catch(err => {
-          console.error('[MaxDM] Failed to import storage:', err);
+          console.error('[MaxDM] Failed to get/reclassify resources for tab:', err);
           sendResponse({ ok: false, resources: [] });
         });
         return true;

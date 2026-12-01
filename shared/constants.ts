@@ -25,6 +25,13 @@ export const DEFAULT_SETTINGS: Settings = {
   crawlConcurrency: 5,
   crawlMaxPages: 100,
   crawlUserAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+  // Advanced Grabber settings
+  grabberDepth: 1,
+  grabberFollowRedirects: true,
+  grabberIncludeSubdomains: false,
+  // Sniffer settings
+  customExtensions: [],
+  ignoredDomains: [],
 };
 
 export const TRACKING_PARAMS = [

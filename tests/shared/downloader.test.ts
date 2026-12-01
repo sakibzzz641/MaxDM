@@ -52,6 +52,11 @@ describe('Downloader + External Export', () => {
     crawlConcurrency: 5,
     crawlMaxPages: 100,
     crawlUserAgent: 'Mozilla/5.0',
+    grabberDepth: 1,
+    grabberFollowRedirects: true,
+    grabberIncludeSubdomains: false,
+    customExtensions: [],
+    ignoredDomains: [],
   };
 
   beforeEach(() => {

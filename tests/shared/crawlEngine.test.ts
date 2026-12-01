@@ -70,6 +70,34 @@ describe('Crawl Engine', () => {
     });
   });
 
+  describe('extractFromAlistJson', () => {
+    it('extracts file metadata from an Alist API response', () => {
+      const result = crawlEngine.extractFromAlistJson({
+        code: 200,
+        message: 'success',
+        data: {
+          content: [
+            { name: 'Film.mkv', path: '/Movies/Film.mkv', size: 987654321, is_dir: false, modified: '' },
+            { name: 'Season 1', path: '/Movies/Season 1', size: 0, is_dir: true, modified: '' },
+          ],
+          total: 2,
+          readme: '',
+          write: false,
+          provider: 'Local',
+          enable_sign: false,
+        },
+      }, 'https://cdn.example.com/Movies/');
+
+      expect(result).toContainEqual({
+        name: 'Film.mkv',
+        path: 'https://cdn.example.com/Movies/Film.mkv',
+        size: 987654321,
+        is_dir: false,
+      });
+      expect(result[1].is_dir).toBe(true);
+    });
+  });
+
   describe('isSameDomain', () => {
     it('returns true for same hostname', () => {
       expect(crawlEngine.isSameDomain('https://example.com/page', 'https://example.com/', false)).toBe(true);

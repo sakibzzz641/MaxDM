@@ -17,18 +17,16 @@ export function useSelection(resources: Resource[]) {
   }, []);
 
   const selectAll = useCallback(() => {
-    const allIds = new Set();
-    // This would need to be called with the current filtered resources
-    // For now, we'll handle it in the parent component
-  }, []);
+    setSelection(new Set(resources.map(resource => resource.id)));
+  }, [resources]);
 
   const clearSelection = useCallback(() => {
     setSelection(new Set());
   }, []);
 
-  const selectedCount = selection.size;
-
-  const totalSelectedSize = 0; // Would need resources to calculate
+  const selectedResources = useMemo(() => resources.filter(resource => selection.has(resource.id)), [resources, selection]);
+  const selectedCount = selectedResources.length;
+  const totalSelectedSize = selectedResources.reduce((total, resource) => total + (resource.size || 0), 0);
 
   return {
     selection,

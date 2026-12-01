@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'preact/hooks';
 import { crawlEngine } from 'shared/crawlEngine';
-import type { GrabberSettings, CrawlState } from 'shared/types';
+import { classifyResource } from 'shared/classifier';
+import { browser } from 'wxt/browser';
+import type { GrabberSettings, CrawlState, Resource } from 'shared/types';
 
 export function useCrawlState() {
   const [crawlState, setCrawlState] = useState<CrawlState>({
@@ -13,6 +15,39 @@ export function useCrawlState() {
     errors: [],
   });
   const [loading, setLoading] = useState(false);
+
+  const importTabResources = useCallback(async (tabId: number) => {
+    try {
+      const response = await browser.runtime.sendMessage({ type: 'GET_RESOURCES', tabId });
+      if (response?.ok && Array.isArray(response.resources)) {
+        // Re-classify resources to fix misclassifications (e.g., Image → Video)
+        const reclassified = response.resources.map(r => {
+          // If category is 'image' but URL has video/audio/stream extension, re-classify
+          const urlExt = new URL(r.url).pathname.split('.').pop()?.toLowerCase() || '';
+          const videoExts = ['m3u8', 'mpd', 'mp4', 'mkv', 'webm', 'mov', 'avi', 'ts', 'flv', 'f4v', 'mpeg', 'mpg', '3gp', '3g2'];
+          const audioExts = ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'flac', 'opus', 'wma', 'mka'];
+          const streamExts = [...videoExts, ...audioExts];
+
+          if (r.category === 'image' && streamExts.includes(urlExt)) {
+            return classifyResource({
+              url: r.url,
+              mime: r.mime,
+              size: r.size,
+              headers: r.headers,
+              source: r.source,
+              tabId: r.tabId,
+              detectedAt: r.detectedAt || Date.now(),
+            });
+          }
+          return r;
+        });
+
+        setCrawlState(prev => ({ ...prev, results: reclassified }));
+      }
+    } catch (err) {
+      console.error('[MaxDM Grabber] Failed to import tab resources:', err);
+    }
+  }, []);
 
   const startCrawl = useCallback(async (settings: any) => {
     setLoading(true);
@@ -68,5 +103,6 @@ export function useCrawlState() {
     },
     stopCrawl,
     loading,
+    importTabResources,
   };
 }

@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { Resource, Settings, ResourceCandidate } from './types';
 import { DEFAULT_SETTINGS } from './constants';
+import { classifyResource } from './classifier';
 
 const SETTINGS_KEY = 'maxdm:settings';
 const RESOURCES_PREFIX = 'maxdm:resources:';
@@ -30,6 +31,28 @@ export async function upsertResource(resource: Resource): Promise<void> {
 export async function clearTabResources(tabId: number): Promise<void> {
   await browser.storage.local.remove(`${RESOURCES_PREFIX}${tabId}`);
   broadcast({ type: 'resources:clear', payload: { tabId } });
+}
+
+/** Re-classify resources for a tab using URL path extensions before trusting MIME. */
+export async function reclassifyResourcesForTab(tabId: number): Promise<Resource[]> {
+  const resources = await getResourcesForTab(tabId);
+  const reclassified = resources.map(resource => {
+    const candidate: ResourceCandidate = {
+      url: resource.url,
+      filename: resource.filename,
+      mime: resource.mime,
+      size: resource.size,
+      headers: resource.headers,
+      source: resource.source,
+      tabId: resource.tabId,
+      detectedAt: resource.detectedAt || Date.now(),
+    };
+    return classifyResource(candidate);
+  });
+
+  await browser.storage.local.set({ [`${RESOURCES_PREFIX}${tabId}`]: reclassified });
+  broadcast({ type: 'resources:reclassified', payload: { tabId, resources: reclassified } });
+  return reclassified;
 }
 
 export async function getSettings(): Promise<Settings> {

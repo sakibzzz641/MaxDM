@@ -60,7 +60,7 @@ class MockBroadcastChannel {
 vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
 
 // Now import after mocks are set up
-import { getResourcesForTab, upsertResource, clearTabResources, getSettings, setSettings, broadcast, onBroadcast } from 'shared/storage';
+import { getResourcesForTab, upsertResource, clearTabResources, getSettings, setSettings, reclassifyResourcesForTab, broadcast, onBroadcast } from 'shared/storage';
 
 describe('Typed Storage + BroadcastChannel', () => {
   beforeEach(() => {
@@ -102,6 +102,26 @@ describe('Typed Storage + BroadcastChannel', () => {
     });
   });
 
+  describe('reclassifyResourcesForTab', () => {
+    it('corrects stale image categories from file URL extensions', async () => {
+      const resource = {
+        id: 'https://cdn.example.com/index.m3u8?token=x',
+        url: 'https://cdn.example.com/index.m3u8?token=x',
+        filename: 'index.m3u8',
+        category: 'image' as const,
+        mime: 'image/png',
+        tabId: 9,
+        dedupeKey: 'stream-key',
+        source: 'webRequest' as const,
+        detectedAt: Date.now(),
+      };
+      await upsertResource(resource);
+      const result = await reclassifyResourcesForTab(9);
+      expect(result[0].category).toBe('video');
+      expect(result[0].mime).toBe('image/png');
+    });
+  });
+
   describe('getSettings', () => {
     it('returns default settings when storage is empty', async () => {
       const result = await getSettings();
@@ -113,11 +133,16 @@ describe('Typed Storage + BroadcastChannel', () => {
 
   describe('setSettings', () => {
     it('persists the full settings object', async () => {
-      const newSettings = { theme: 'dark' as const, minSizeBytes: 50 * 1024, badgeEnabled: false, autoScan: true, allowlist: [], blocklist: [], categories: { video: true, audio: true, subtitle: true, image: true, document: true, compressed: true, program: false, torrent: false, other: false }, idmPath: '', onedMScheme: 'https', defaultExternalFormat: 'curl' as const, crawlTimeoutMs: 10000, crawlConcurrency: 5, crawlMaxPages: 100, crawlUserAgent: '' };
+      const newSettings = { theme: 'dark' as const, minSizeBytes: 50 * 1024, badgeEnabled: false, autoScan: true, allowlist: [], blocklist: [], categories: { video: true, audio: true, subtitle: true, image: true, document: true, compressed: true, program: false, torrent: false, other: false }, idmPath: '', onedMScheme: 'https', defaultExternalFormat: 'curl' as const, crawlTimeoutMs: 10000, crawlConcurrency: 5, crawlMaxPages: 100, crawlUserAgent: '', grabberDepth: 1 as const, grabberFollowRedirects: true, grabberIncludeSubdomains: false, customExtensions: [], ignoredDomains: [] };
       await setSettings(newSettings);
       const result = await getSettings();
       expect(result.theme).toBe('dark');
       expect(result.minSizeBytes).toBe(50 * 1024);
+      expect(result.grabberDepth).toBe(1);
+      expect(result.grabberFollowRedirects).toBe(true);
+      expect(result.grabberIncludeSubdomains).toBe(false);
+      expect(result.customExtensions).toEqual([]);
+      expect(result.ignoredDomains).toEqual([]);
     });
   });
 
