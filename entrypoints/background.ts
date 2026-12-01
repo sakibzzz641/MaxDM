@@ -350,6 +350,24 @@ export default defineBackground(() => {
         return false;
       }
 
+      if (message?.type === 'ENSURE_OFFSCREEN') {
+        (async () => {
+          try {
+            const offscreen = ((globalThis as any).chrome as any).offscreen;
+            if (offscreen) {
+              const exists = await offscreen.hasDocument?.();
+              if (!exists) {
+                await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+              }
+            }
+            sendResponse({ ok: true });
+          } catch (err) {
+            sendResponse({ ok: false, error: String(err) });
+          }
+        })();
+        return true;
+      }
+
       if (message?.type === 'GET_RESOURCES') {
         const tabId = message.tabId;
         if (typeof tabId !== 'number' || tabId < 0) {
@@ -393,6 +411,38 @@ export default defineBackground(() => {
   } catch (err) {
     console.error('[MaxDM] Failed to register runtime message listener:', err);
   }
+
+  // Ensure offscreen host exists for long-running jobs.
+  try {
+    const offscreen = ((globalThis as any).chrome as any).offscreen;
+    if (offscreen) {
+      (async () => {
+        try {
+          const exists = await offscreen.hasDocument?.();
+          if (!exists) {
+            await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+          } else {
+            console.log('[MaxDM] offscreen exists');
+          }
+        } catch (e) {
+          console.log('[MaxDM] offscreen err', String(e));
+        }
+      })();
+    } else {
+      console.log('[MaxDM] offscreen API missing');
+    }
+  } catch { /* ignore */ }
+
+  // Handle offscreen ticks.
+  try {
+    browser.runtime.onMessage.addListener((message: any) => {
+      if (message?.type === 'OFFSCREEN_TICK') {
+        (globalThis as any).chrome.storage.local.set({ 'maxdm:offscreenTicks': message.ticks, 'maxdm:offscreenLastTick': Date.now() }).catch(() => {});
+        return false;
+      }
+      return false;
+    });
+  } catch { /* ignore */ }
 
   console.log('[MaxDM] Background service worker started');
 });
