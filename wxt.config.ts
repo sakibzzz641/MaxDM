@@ -1,7 +1,6 @@
 import { defineConfig } from 'wxt';
 
 export default defineConfig({
-  browser: 'all',
   manifest: {
     name: 'MaxDM',
     description: 'Professional media/file grabber for any webpage',

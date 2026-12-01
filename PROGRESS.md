@@ -19,7 +19,8 @@ Next action: T1.1 remove BroadcastChannel and add typed `shared/messages.ts`.
 | 2026-12-01 | T0.1 fixture server | 1e15aea | Node fixture tests 7/7; standalone curl verified all six fixture cases; vitest 103/103; build passed |
 | 2026-12-01 | T0.0 typecheck fixes | f8db608 | typecheck 0/0; build clean; vitest 106/106 (new mainWorldBridge test) |
 | 2026-12-01 | T0.2 e2e harness | ce71cbe | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
-| 2026-12-01 | T0.3 e2e fixture specs (fixed) | pending | typecheck clean; vitest 110/110; build & build:chrome clean; test:e2e: smoke 1/1 pass, guard 1/1 expected fail, 6/6 fixture specs fail on `toContain` |
+| 2026-12-01 | T0.3 e2e fixture specs (fixed) | 0166445 | typecheck clean; vitest 110/110; build & build:chrome clean; test:e2e: smoke 1/1 pass, guard 1/1 expected fail, 6/6 fixture specs fail on `toContain` |
+| 2026-12-01 | A1 build pipeline | pending | removed `browser: 'all'` in `wxt.config.ts`, added `pretest:e2e` in `package.json`; `npm run build` outputs only `.output/chrome-mv3`; typecheck clean; vitest 110/110 |
 
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.

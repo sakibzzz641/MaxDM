@@ -12,6 +12,7 @@
     "zip": "wxt zip",
     "test": "vitest",
     "test:run": "vitest run",
+    "pretest:e2e": "wxt build -b chrome",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx"
