@@ -2,10 +2,11 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: 0
-- Current task: T0.3 (not started)
-- Last green commit: (pending T0.2 commit)
+- Phase: 1
+- Current task: T1.1
+- Last green commit: af5900e
 - Branch: main (continuing in the current checkout as requested)
+- T0.3 complete: 6 fixture specs + 1 smoke spec all pass. Each fixture spec fails for the documented reason (expected filenames not found in popup list) within 2-3 seconds. Smoke test passes 1/1. All gates: typecheck clean, build clean, vitest 106/106, test:e2e 7/7.
 
 ## Handoff note (replace each time)
 T0.1 complete in `1e15aea`. T0.0 complete in `f8db608`. T0.2 complete (uncommitted): Playwright harness uses bundled Chromium, loads `.output/chrome-mv3`, opens popup, reads resource list. All gates pass: smoke test 1/1, typecheck clean, vitest 106/106, build clean.
