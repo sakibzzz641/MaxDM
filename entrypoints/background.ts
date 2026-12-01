@@ -374,7 +374,7 @@ export default defineBackground(() => {
             const offscreen = (globalThis as any).chrome.offscreen;
             if (offscreen) {
               const exists = await offscreen.hasDocument?.();
-              if (!exists) await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+              if (!exists) await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
             }
             // Build segment list from stored resource.
             const tabId = message.tabId;
@@ -397,7 +397,7 @@ export default defineBackground(() => {
             if (offscreen) {
               const exists = await offscreen.hasDocument?.();
               if (!exists) {
-                await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+                await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
               }
             }
             sendResponse({ ok: true });
@@ -460,7 +460,7 @@ export default defineBackground(() => {
         try {
           const exists = await offscreen.hasDocument?.();
           if (!exists) {
-            await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+            await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
           } else {
             console.log('[MaxDM] offscreen exists');
           }
