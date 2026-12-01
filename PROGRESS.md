@@ -2,7 +2,7 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: F part 1 + F3 + F4a + F4b complete. Referer regression fixed. Engine is plain JS in public/offscreen.js (duplicates parseSegments from shared/hls.ts; cannot import TS into offscreen doc under WXT). F4c/F4d not started.
+- Phase: F part 1 + F3 + F4a + F4b complete. Referer regression fixed. Engine moved to TS offscreen entrypoint importing shared/hls.ts + shared/streamEngine.ts (no duplicate parser). F4c/F4d not started.
 - Current task: F0/F1/F2 done; awaiting next instruction. Do not start Phase C.
 - Last green commit: 094c498
 - Branch: main
