@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createCipheriv } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -169,7 +170,7 @@ export function createFixtureServer() {
     }
 
     if (url.pathname === '/media/playlist.m3u8') {
-      return send(response, 200, '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10,\\nseg.ts\\n#EXT-X-ENDLIST\\n', 'image/jpeg');
+      return send(response, 200, '#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:10,\nseg.ts\n#EXT-X-ENDLIST\n', 'image/jpeg');
     }
 
     if (url.pathname === '/stream') {
@@ -231,7 +232,33 @@ ${base}/stream/encseg.ts
     }
 
     if (url.pathname === '/stream/key.bin') {
-      return send(response, 200, 'keybytes', 'application/octet-stream');
+      return send(response, 200, Buffer.from('0123456789abcdef0123456789abcdef', 'hex'), 'application/octet-stream');
+    }
+
+    if (url.pathname === '/stream/encseg.ts') {
+      const n = Number(url.searchParams.get('n') || '0');
+      const plain = Buffer.alloc(188 * 4);
+      for (let i = 0; i < 4; i++) {
+        plain[i * 188] = 0x47;
+        for (let j = 1; j < 188; j++) plain[i * 188 + j] = (n * 7 + i * 13 + j) & 0xff;
+      }
+      const key = Buffer.from('0123456789abcdef0123456789abcdef', 'hex');
+      const iv = Buffer.from('00000000000000000000000000000001', 'hex');
+      const cipher = createCipheriv('aes-128-cbc', key, iv);
+      const enc = Buffer.concat([cipher.update(plain), cipher.final()]);
+      response.writeHead(200, { 'content-type': 'video/mp2t', 'content-length': enc.length });
+      return response.end(enc);
+    }
+
+    if (url.pathname === '/stream/fail.m3u8') {
+      const host = request.headers.host;
+      const base = `http://${host}`;
+      const pl = `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:4.0,\n${base}/stream/seg403.ts\n#EXT-X-ENDLIST\n`;
+      return send(response, 200, pl, 'image/jpeg');
+    }
+
+    if (url.pathname === '/stream/seg403.ts') {
+      return send(response, 403, 'Forbidden', 'text/plain; charset=utf-8');
     }
 
     if (url.pathname === '/dl') {

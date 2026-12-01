@@ -153,6 +153,16 @@ async function injectContentScript(tabId: number): Promise<void> {
   });
 }
 
+async function ensureEngineDocument(): Promise<boolean> {
+  try {
+    const offscreen = (globalThis as any).chrome.offscreen;
+    if (!offscreen) return false;
+    const exists = await offscreen.hasDocument?.();
+    if (!exists) await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
+    return true;
+  } catch { return false; }
+}
+
 const pendingBuilds = new Map<number, Promise<void>>();
 
 export default defineBackground(() => {
@@ -369,41 +379,20 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'START_STREAM_DOWNLOAD') {
-        (async () => {
+        void (async () => {
           try {
-            const offscreen = (globalThis as any).chrome.offscreen;
-            if (offscreen) {
-              const exists = await offscreen.hasDocument?.();
-              if (!exists) await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
-            }
-            // Build segment list from stored resource.
-            const tabId = message.tabId;
-            // Find resource across tabs if needed; use message.streamId.
-            const jobs: any[] = [];
-            // We'll just forward; offscreen fetches master itself. Pass streamId + variantId + a fetch URL by looking up storage.
-            let playlistUrl = message.streamId;
-            // Try to find the stream resource in all tabs.
-            setTimeout(() => { (globalThis as any).chrome.runtime.sendMessage(message).catch(() => {}); }, 500);
+            await ensureEngineDocument();
           } catch { /* ignore */ }
+          setTimeout(() => { (globalThis as any).chrome.runtime.sendMessage(message).catch(() => {}); }, 500);
         })();
         sendResponse({ ok: true, queued: true });
         return false;
       }
 
       if (message?.type === 'ENSURE_OFFSCREEN') {
-        (async () => {
-          try {
-            const offscreen = ((globalThis as any).chrome as any).offscreen;
-            if (offscreen) {
-              const exists = await offscreen.hasDocument?.();
-              if (!exists) {
-                await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
-              }
-            }
-            sendResponse({ ok: true });
-          } catch (err) {
-            sendResponse({ ok: false, error: String(err) });
-          }
+        void (async () => {
+          const ok = await ensureEngineDocument();
+          sendResponse({ ok });
         })();
         return true;
       }
@@ -453,40 +442,11 @@ export default defineBackground(() => {
   }
 
   // Ensure offscreen host exists for long-running jobs.
-  try {
-    const offscreen = ((globalThis as any).chrome as any).offscreen;
-    if (offscreen) {
-      (async () => {
-        try {
-          const exists = await offscreen.hasDocument?.();
-          if (!exists) {
-            await offscreen.createDocument({ url: 'stream-engine.html', reasons: ['WORKERS'], justification: 'stream download host' });
-          } else {
-            console.log('[MaxDM] offscreen exists');
-          }
-        } catch (e) {
-          console.log('[MaxDM] offscreen err', String(e));
-        }
-      })();
-    } else {
-      console.log('[MaxDM] offscreen API missing');
-    }
-  } catch { /* ignore */ }
+  void ensureEngineDocument();
 
-  // Handle offscreen loaded/ticks.
+  // Handle stream engine lifecycle messages.
   try {
     browser.runtime.onMessage.addListener((message: any) => {
-      if (message?.type === 'OFFSCREEN_LOADED') {
-        console.log('[MaxDM] offscreen loaded');
-        return false;
-      }
-      if (message?.type === 'OFFSCREEN_JOB_START') {
-        console.log('[MaxDM] job start', message.streamId);
-        return false;
-      }
-      if (message?.type === 'OFFSCREEN_SEGMENTS') {
-        return false;
-      }
       if (message?.type === 'JOB_PROGRESS' || message?.type === 'JOB_COMPLETE' || message?.type === 'JOB_FAILED') {
         return false;
       }
@@ -496,6 +456,13 @@ export default defineBackground(() => {
         } catch (e) {
           console.log('[MaxDM] download err', String(e));
         }
+        void (async () => {
+          try {
+            const jobs = ((await (globalThis as any).chrome.storage.local.get('maxdm:offscreenJobs'))?.['maxdm:offscreenJobs']) || {};
+            jobs[message.streamId] = { fileName: message.fileName, size: typeof message.size === 'number' ? message.size : undefined, sha256: message.sha256, cleanedAt: Date.now() };
+            await (globalThis as any).chrome.storage.local.set({ 'maxdm:offscreenJobs': jobs });
+          } catch { /* ignore */ }
+        })();
         return false;
       }
       return false;
@@ -503,6 +470,16 @@ export default defineBackground(() => {
   } catch { /* ignore */ }
   try {
     browser.runtime.onMessage.addListener((message: any) => {
+      if (message?.type === 'OFFSCREEN_JOB_CLEANED') {
+        void (async () => {
+          try {
+            const jobs = ((await (globalThis as any).chrome.storage.local.get('maxdm:offscreenJobs'))?.['maxdm:offscreenJobs']) || {};
+            jobs[message.streamId] = { ...(jobs[message.streamId] || {}), fileName: message.fileName, ok: !!message.ok, cleanedAt: Date.now(), error: message.error };
+            await (globalThis as any).chrome.storage.local.set({ 'maxdm:offscreenJobs': jobs });
+          } catch { /* ignore */ }
+        })();
+        return false;
+      }
       if (message?.type === 'OFFSCREEN_TICK') {
         (globalThis as any).chrome.storage.local.set({ 'maxdm:offscreenTicks': message.ticks, 'maxdm:offscreenLastTick': Date.now() }).catch(() => {});
         return false;

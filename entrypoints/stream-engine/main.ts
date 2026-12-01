@@ -1,7 +1,6 @@
 import { parsePlaylist } from '../../shared/hls';
 import { parseSegments, runEngine } from '../../shared/streamEngine';
 
-(globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_LOADED' }).catch(() => {});
 let ticks = 0;
 setInterval(() => {
   ticks++;
@@ -9,7 +8,6 @@ setInterval(() => {
 }, 1000);
 
 async function runJob(msg: any) {
-  (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_START', streamId: msg.streamId }).catch(() => {});
   const { streamId, playlistUrl, referer } = msg;
   const headers: any = referer ? { Referer: referer } : {};
   const fetcher = (url: string, init?: any) => fetch(url, { ...init, headers: { ...headers, ...(init?.headers || {}) } }).then(r => {
@@ -19,24 +17,32 @@ async function runJob(msg: any) {
   let res = await fetch(playlistUrl, { headers });
   let text = await res.text();
   let resolvedUrl = playlistUrl;
-  if (text.includes('#EXT-X-STREAM-INF')) {
-    const variants: string[] = [];
-    const lines = text.split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].includes('#EXT-X-STREAM-INF')) {
-        let j = i + 1;
-        while (j < lines.length && (lines[j].trim() === '' || lines[j].trim().startsWith('#'))) j++;
-        if (j < lines.length) variants.push(new URL(lines[j].trim(), playlistUrl).href);
-      }
-    }
+  let pl = parsePlaylist(text, resolvedUrl);
+  if (pl.type === 'master') {
+    const variants = pl.data.variants.map((v: any) => v.uri);
     const vi = msg.variantId || 0;
     const vurl = variants[vi] || variants[0];
     res = await fetch(vurl, { headers });
     text = await res.text();
     resolvedUrl = vurl;
+    pl = parsePlaylist(text, resolvedUrl);
   }
-  const pl = parsePlaylist(text, resolvedUrl);
-  const segments = pl.type === 'media' ? pl.data.segments.map((s: any) => ({ url: s.uri, map: s.map })) : [];
+  const segments = pl.type === 'media' ? pl.data.segments.map((s: any) => ({ url: s.uri, map: s.map, key: s.key })) : [];
+
+  let decrypt: ((data: ArrayBuffer) => Promise<ArrayBuffer>) | undefined;
+  const encSeg = segments.find((s: any) => s.key && s.key.method === 'AES-128');
+  if (encSeg) {
+    const keyUri = encSeg.key.uri || '';
+    const keyRes = await fetch(keyUri, { headers });
+    const keyData = new Uint8Array(await keyRes.arrayBuffer());
+    const ivHex = String(encSeg.key.iv || '00000000000000000000000000000001').replace(/^0x/, '');
+    const iv = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) iv[i] = parseInt(ivHex.slice(i * 2, i * 2 + 2) || '0', 16);
+    const key = await crypto.subtle.importKey('raw', keyData, { name: 'AES-CBC', length: 128, iv } as any, false, ['decrypt']);
+    decrypt = async (data: ArrayBuffer) => (await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, data)) as ArrayBuffer;
+  } else {
+    decrypt = undefined;
+  }
 
   const root = await navigator.storage.getDirectory();
   const fileName = 'stream_' + Date.now() + '.ts';
@@ -44,18 +50,43 @@ async function runJob(msg: any) {
   const writable = await fileHandle.createWritable();
   const writer = { write: (c: ArrayBuffer) => writable.write(c), close: () => writable.close() };
   const signal = { cancelled: false };
-  await runEngine(segments, {
-    fetch: fetcher as any,
-    writer,
-    concurrency: 4,
-    maxRetries: 3,
-    onProgress: (p) => { (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', streamId, segmentsDone: p.segmentsDone, segmentsTotal: p.segmentsTotal, bytesDone: p.bytesDone }).catch(() => {}); },
-    signal,
-  });
+  try {
+    const result = await runEngine(segments, {
+      fetch: fetcher as any,
+      writer,
+      concurrency: 4,
+      maxRetries: 3,
+      onProgress: (p) => { (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', streamId, segmentsDone: p.segmentsDone, segmentsTotal: p.segmentsTotal, bytesDone: p.bytesDone }).catch(() => {}); },
+      signal,
+      decrypt,
+    });
+    if (!result.ok || signal.cancelled) {
+      try { await root.removeEntry(fileName); } catch { /* ignore */ }
+      (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: true }).catch(() => {});
+      if (!signal.cancelled) (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_FAILED', streamId, error: 'STREAM_FAILED' }).catch(() => {});
+      return;
+    }
+  } catch (e) {
+    try { await root.removeEntry(fileName); } catch { /* ignore */ }
+    (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: true, error: String(e) }).catch(() => {});
+    (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_FAILED', streamId, error: String(e) }).catch(() => {});
+    return;
+  }
   const file = await fileHandle.getFile();
   const url = URL.createObjectURL(file);
-  (globalThis as any).chrome.runtime.sendMessage({ type: 'DOWNLOAD_READY', streamId, url, fileName }).catch(() => {});
-  setTimeout(() => { URL.revokeObjectURL(url); root.removeEntry(fileName).catch(() => {}); }, 15000);
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  (globalThis as any).chrome.runtime.sendMessage({ type: 'DOWNLOAD_READY', streamId, url, fileName, size: buf.byteLength, sha256 }).catch(() => {});
+  setTimeout(async () => {
+    try {
+      await URL.revokeObjectURL(url);
+      await root.removeEntry(fileName);
+      (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: true }).catch(() => {});
+    } catch (e) {
+      (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: false }).catch(() => {});
+    }
+  }, 15000);
   (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_COMPLETE', streamId }).catch(() => {});
 }
 

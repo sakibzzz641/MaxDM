@@ -18,6 +18,7 @@ export interface EngineOptions {
   maxRetries?: number;
   onProgress?: (p: EngineProgress) => void;
   signal?: { cancelled: boolean };
+  decrypt?: (data: ArrayBuffer) => Promise<ArrayBuffer>;
 }
 
 export function parseSegments(text: string, baseUrl: string): Segment[] {
@@ -77,9 +78,10 @@ export async function runEngine(segments: Segment[], opts: EngineOptions): Promi
         // fetch init segment first (handled by caller prepending); here we just fetch segment
       }
       const buf = await fetchWithRetry(opts.fetch, seg.url, {}, maxRetries);
-      results[i] = buf;
+      const data = opts.decrypt ? await opts.decrypt(buf) : buf;
+      results[i] = data;
       segmentsDone++;
-      bytesDone += buf.byteLength;
+      bytesDone += data.byteLength;
       opts.onProgress?.({ segmentsDone, segmentsTotal: segments.length, bytesDone });
     }
   }

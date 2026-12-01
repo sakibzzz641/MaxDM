@@ -18,6 +18,8 @@ export interface ResourceInfo {
 export interface ExtensionHarness {
   context: BrowserContext;
   extensionId: string;
+  userDataDir: string;
+  downloadsPath: string;
   openPage(url: string): Promise<{ page: Page; tabId: number }>;
   openPopup(tabId?: number): Promise<Page>;
   readResourceList(page: Page): Promise<ResourceInfo[]>;
@@ -41,11 +43,13 @@ export async function launchExtension(): Promise<ExtensionHarness> {
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
       headless: false,
+      acceptDownloads: true,
       args: [
         '--no-first-run',
         '--no-default-browser-check',
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
+        `--download-default-directory=${userDataDir}`,
       ],
     });
   } catch (error) {
@@ -68,6 +72,8 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     return {
       context,
       extensionId,
+      userDataDir,
+      downloadsPath: path.join(userDataDir, 'Downloads'),
       async openPage(url: string) {
         const page = await context.newPage();
         await page.goto(url);

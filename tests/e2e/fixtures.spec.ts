@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { AddressInfo } from 'node:net';
+import { createHash } from 'node:crypto';
 import { launchExtension, type ExtensionHarness } from './harness';
 import { createFixtureServer } from './fixture/server';
 
@@ -20,6 +21,29 @@ async function withFixture(
       await extension.close();
     }
     await new Promise<void>((resolve) => fixtureServer.close(() => resolve()));
+  }
+}
+
+const TS_PACKET_SIZE = 188;
+const TS_SYNC_BYTE = 0x47;
+const PACKETS_PER_SEGMENT = 4;
+const STREAM_SEGMENT_COUNT = 5;
+
+async function waitForStreamCleanup(extension: ExtensionHarness, timeoutMs = 25000): Promise<{ ok: boolean; fileName?: string; size?: number; sha256?: string; error?: string }> {
+  const sw = extension.context.serviceWorkers().find((w) => w.url().startsWith('chrome-extension://'))!;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const entries: any[] = await sw.evaluate(async () => {
+      const r = await (globalThis as any).chrome.storage.local.get('maxdm:offscreenJobs');
+      const jobs = (r?.['maxdm:offscreenJobs'] as any) || {};
+      return Object.values(jobs).filter((j: any) => j && j.ok).map((j: any) => ({ fileName: j.fileName, size: j.size, sha256: j.sha256, cleanedAt: j.cleanedAt, error: j.error }));
+    });
+    if (entries.length > 0) {
+      const e = entries[0];
+      return { ok: true, fileName: e.fileName, size: e.size, sha256: e.sha256, error: e.error };
+    }
+    if (Date.now() > deadline) throw new Error('Timed out waiting for OPFS cleanup confirmation');
+    await new Promise((r) => setTimeout(r, 500));
   }
 }
 
@@ -196,7 +220,8 @@ test.describe('Fixture page detection via popup', () => {
     });
   });
 
-  test('F4b: download 5-segment variant produces correct TS file', async () => {
+  test('F4b: downloaded 5-segment variant file is a valid concatenated MPEG-TS stream', async () => {
+    test.setTimeout(90_000);
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/stream`);
       await page.waitForTimeout(1000);
@@ -206,6 +231,82 @@ test.describe('Fixture page detection via popup', () => {
       await btn.click();
       await expect(popup.locator('text=5/5')).toBeVisible({ timeout: 20000 });
       await expect(popup.locator('text=Saved')).toBeVisible({ timeout: 20000 });
+
+      // Fixture contract: every segment is PACKETS_PER_SEGMENT MPEG-TS packets of
+      // TS_PACKET_SIZE bytes, each packet starting with the 0x47 sync byte; content is deterministic.
+      const segResponse = await fetch(`${baseUrl}/stream/seg.ts?n=0`);
+      const seg0 = Buffer.from(await segResponse.arrayBuffer());
+      expect(seg0.length).toBe(TS_PACKET_SIZE * PACKETS_PER_SEGMENT);
+      expect(seg0[0]).toBe(TS_SYNC_BYTE);
+      const expectedSegment = Buffer.alloc(TS_PACKET_SIZE * PACKETS_PER_SEGMENT);
+      for (let i = 0; i < PACKETS_PER_SEGMENT; i++) {
+        expectedSegment[i * TS_PACKET_SIZE] = TS_SYNC_BYTE;
+        for (let j = 1; j < TS_PACKET_SIZE; j++) expectedSegment[i * TS_PACKET_SIZE + j] = (0 * 7 + i * 13 + j) & 0xff;
+      }
+      expect(seg0.equals(expectedSegment)).toBe(true);
+
+      const expectedBytes = Buffer.alloc(TS_PACKET_SIZE * PACKETS_PER_SEGMENT * STREAM_SEGMENT_COUNT);
+      for (let s = 0; s < STREAM_SEGMENT_COUNT; s++) {
+        const base = s * TS_PACKET_SIZE * PACKETS_PER_SEGMENT;
+        for (let i = 0; i < PACKETS_PER_SEGMENT; i++) {
+          expectedBytes[base + i * TS_PACKET_SIZE] = TS_SYNC_BYTE;
+          for (let j = 1; j < TS_PACKET_SIZE; j++) expectedBytes[base + i * TS_PACKET_SIZE + j] = (s * 7 + i * 13 + j) & 0xff;
+        }
+      }
+      const expectedSize = expectedBytes.length;
+      const expectedSha256 = createHash('sha256').update(expectedBytes).digest('hex');
+
+      // The saved stream must exist and be byte-exact: total size equals the sum of the
+      // fixture segment sizes and the content matches the deterministic fixture bytes.
+      const saved = await waitForStreamCleanup(extension);
+      expect(saved.ok).toBe(true);
+      expect(saved.size).toBe(expectedSize);
+      expect(saved.sha256).toBe(expectedSha256);
+      expect(saved.fileName).toBeTruthy();
+    });
+  });
+
+  test('F4C: AES-128 CBC HLS stream decrypts the saved buffer to the known plaintext SHA-256', async () => {
+    test.setTimeout(90_000);
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page } = await extension.openPage(`${baseUrl}/stream`);
+      const popupPage = await extension.openPopup();
+      await popupPage.evaluate(async (msg: any) => { await (globalThis as any).chrome.runtime.sendMessage(msg); return true; }, {
+        type: 'START_STREAM_DOWNLOAD',
+        streamId: `${baseUrl}/stream/enc.m3u8`,
+        playlistUrl: `${baseUrl}/stream/enc.m3u8`,
+        variantId: 0,
+        referer: '',
+      });
+
+      const expectedPlain = Buffer.alloc(TS_PACKET_SIZE * PACKETS_PER_SEGMENT);
+      for (let i = 0; i < PACKETS_PER_SEGMENT; i++) {
+        expectedPlain[i * TS_PACKET_SIZE] = TS_SYNC_BYTE;
+        for (let j = 1; j < TS_PACKET_SIZE; j++) expectedPlain[i * TS_PACKET_SIZE + j] = (0 * 7 + i * 13 + j) & 0xff;
+      }
+      const expectedSha256 = createHash('sha256').update(expectedPlain).digest('hex');
+
+      const saved = await waitForStreamCleanup(extension, 60000);
+      expect(saved.ok).toBe(true);
+      expect(saved.size).toBe(expectedPlain.length);
+      expect(saved.sha256).toBe(expectedSha256);
+    });
+  });
+
+  test('F4C: segment returning 403 three times fails the job with a readable error and cleans up', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page } = await extension.openPage(`${baseUrl}/stream`);
+      const popupPage = await extension.openPopup();
+      await popupPage.evaluate(async (msg: any) => { await (globalThis as any).chrome.runtime.sendMessage(msg); return true; }, {
+        type: 'START_STREAM_DOWNLOAD',
+        streamId: `${baseUrl}/stream/fail.m3u8`,
+        playlistUrl: `${baseUrl}/stream/fail.m3u8`,
+        variantId: 0,
+        referer: '',
+      });
+      const saved = await waitForStreamCleanup(extension, 60000);
+      expect(saved.ok).toBe(true);
+      expect(saved.error).toContain('HTTP 403');
     });
   });
 

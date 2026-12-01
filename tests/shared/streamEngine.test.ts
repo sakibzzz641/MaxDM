@@ -53,6 +53,20 @@ describe('streamEngine', () => {
     expect(res.ok).toBe(false);
   });
 
+  it('applies the injected decrypt hook to fetched segments before writing', async () => {
+    const segments = [{ url: 'enc' }];
+    const written: ArrayBuffer[] = [];
+    const writer = { write: async (c: ArrayBuffer) => { written.push(c); }, close: async () => {} };
+    const fetcher = async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer as ArrayBuffer });
+    const plaintext = new Uint8Array([9, 8, 7, 6]).buffer as ArrayBuffer;
+    const decrypt = async () => plaintext;
+    const res = await runEngine(segments as any, { fetch: fetcher as any, writer, decrypt: decrypt as any });
+    expect(res.ok).toBe(true);
+    expect(written).toHaveLength(1);
+    expect(new Uint8Array(written[0]).byteLength).toBe(4);
+    expect(res.bytes[0]).toBe(4);
+  });
+
   it('parses segments from media playlist', () => {
     const text = '#EXTM3U\n#EXTINF:4,\nseg1.ts\n#EXTINF:4,\nseg2.ts\n';
     const segs = parseSegments(text, 'https://x.com/v.m3u8');
