@@ -57,7 +57,7 @@ export default defineBackground(() => {
   // Track pending requests to correlate headers with response
   const pendingRequests = new Map<string, { url: string; tabId: number }>();
 
-  // onBeforeRequest - capture request URL early
+  // onBeforeRequest - capture request URL early (no extraInfoSpec needed for non-blocking)
   const webRequest = (browser as any).webRequest;
   if (webRequest) {
     webRequest.onBeforeRequest.addListener(
@@ -70,8 +70,8 @@ export default defineBackground(() => {
           pendingRequests.set(details.requestId, { url, tabId: details.tabId });
         }
       },
-      { urls: ['<all_urls>'] } as WebRequestFilter,
-      ['requestHeaders'] as WebRequestExtraInfo[]
+      { urls: ['<all_urls>'] } as WebRequestFilter
+      // No extraInfoSpec for non-blocking onBeforeRequest in MV3
     );
 
     // onHeadersReceived - capture response headers + MIME type
