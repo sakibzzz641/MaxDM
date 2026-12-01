@@ -3,12 +3,31 @@ import { createSniffer } from '../shared/sniffer';
 import { getSettings, upsertResource } from '../shared/storage';
 import { classifyResource } from '../shared/classifier';
 import type { ResourceCandidate } from '../shared/types';
+import { browser } from 'wxt/browser';
+
+// Check if URL is a valid web page (not chrome://, edge://, about:, etc.)
+function isValidPage(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_idle',
   allFrames: true,
   main() {
+    const url = window.location.href;
+
+    // Skip injection on browser internal pages
+    if (!isValidPage(url)) {
+      console.log('[MaxDM] Content script skipped on non-HTTP page:', url);
+      return;
+    }
+
     getSettings().then((settings) => {
       const sniffer = createSniffer(
         (browser as any).tabs?.TAB_ID ?? 0,
@@ -19,6 +38,21 @@ export default defineContentScript({
         }
       );
       sniffer.start();
+
+      // Listen for scan requests from background/popup
+      browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+        if (message.type === 'sniffer:scan') {
+          try {
+            const candidates = sniffer.scanDOM();
+            sendResponse({ ok: true, payload: candidates });
+          } catch (err) {
+            console.error('[MaxDM] Scan failed:', err);
+            sendResponse({ ok: false, payload: [] });
+          }
+          return true;
+        }
+        return false;
+      });
     });
   },
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useCallback } from 'preact/hooks';
 import { getResourcesForTab, onBroadcast, clearTabResources } from '../../../shared/storage';
 import { downloadNow, copyDirectUrl } from '../../../shared/downloader';
 import type { Resource } from '../../../shared/types';
@@ -9,27 +9,44 @@ export function useResources() {
   const [loading, setLoading] = useState(true);
   const [activeTabId, setActiveTabId] = useState(0);
 
-  useEffect(() => {
-    const loadResources = async () => {
-      try {
-        // Get active tab
-        const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-        const tab = tabs[0];
-        if (tab?.id) {
-          setActiveTabId(tab.id);
-          const res = await getResourcesForTab(tab.id);
-          setResources(res);
-        }
-      } catch (err) {
-        console.error('Failed to load resources:', err);
-      } finally {
-        setLoading(false);
+  const loadResources = useCallback(async () => {
+    try {
+      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs[0];
+      if (tab?.id) {
+        setActiveTabId(tab.id);
+        const res = await getResourcesForTab(tab.id);
+        setResources(res);
       }
-    };
+    } catch (err) {
+      console.error('[MaxDM] Failed to load resources:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
+  const triggerScan = useCallback(async () => {
+    try {
+      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs[0];
+      if (tab?.id) {
+        // Try to trigger content script scan
+        await browser.tabs.sendMessage(tab.id, { type: 'sniffer:scan' })
+          .catch(() => {
+            // Content script not available (chrome://, etc.)
+            // Fallback: ask background to scan via webRequest
+            browser.runtime.sendMessage({ type: 'sniffer:scan' }).catch(() => {});
+          });
+      }
+    } catch (err) {
+      console.error('[MaxDM] Failed to trigger scan:', err);
+    }
+  }, []);
+
+  useEffect(() => {
     loadResources();
+    triggerScan(); // Immediate scan on popup open
 
-    // Listen for updates from content script/background
     const unsubscribe = onBroadcast((msg) => {
       if (msg.type === 'resources:update' && msg.payload.tabId === activeTabId) {
         loadResources();
@@ -37,7 +54,7 @@ export function useResources() {
     });
 
     return () => unsubscribe();
-  }, [activeTabId]);
+  }, [activeTabId, loadResources, triggerScan]);
 
   const clearTab = async () => {
     await clearTabResources(activeTabId);
@@ -65,5 +82,6 @@ export function useResources() {
     clearTab,
     downloadAll,
     copyAll,
+    refresh: loadResources,
   };
 }
