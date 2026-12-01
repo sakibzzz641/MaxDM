@@ -5,14 +5,34 @@ import { classifyResource } from './classifier';
 
 const SETTINGS_KEY = 'maxdm:settings';
 const RESOURCES_PREFIX = 'maxdm:resources:';
+const upsertQueues = new Map<number, Promise<void>>();
 
-export async function getResourcesForTab(tabId: number): Promise<Resource[]> {
-  const result = await browser.storage.local.get(`${RESOURCES_PREFIX}${tabId}`);
-  return result[`${RESOURCES_PREFIX}${tabId}`] as Resource[] || [];
+function resourceStorage(): any {
+  return (browser.storage as any).session ?? browser.storage.local;
 }
 
-export async function upsertResource(resource: Resource): Promise<void> {
-  const key = `${RESOURCES_PREFIX}${resource.tabId}`;
+function resourceKey(tabId: number): string {
+  return `${RESOURCES_PREFIX}${tabId}`;
+}
+
+export async function getResourcesForTab(tabId: number): Promise<Resource[]> {
+  const key = resourceKey(tabId);
+  const storage = resourceStorage();
+  const result = await storage.get(key);
+  if (result?.[key]) return result[key] as Resource[];
+  // Migrate legacy local storage if present.
+  const legacy = await browser.storage.local.get(key);
+  const resources = (legacy?.[key] as Resource[] | undefined) || [];
+  if (resources.length > 0 && storage !== browser.storage.local) {
+    await storage.set({ [key]: resources });
+    await browser.storage.local.remove(key);
+  }
+  return resources;
+}
+
+async function upsertResourceInternal(resource: Resource): Promise<void> {
+  const key = resourceKey(resource.tabId);
+  const storage = resourceStorage();
   const existing = await getResourcesForTab(resource.tabId);
   const existingIndex = existing.findIndex(r => r.dedupeKey === resource.dedupeKey);
 
@@ -22,20 +42,41 @@ export async function upsertResource(resource: Resource): Promise<void> {
     existing.push(resource);
   }
 
-  await browser.storage.local.set({ [key]: existing });
-
-  // Broadcast update
+  await storage.set({ [key]: existing });
   broadcast({ type: 'resources:update', payload: resource });
 }
 
-export async function clearTabResources(tabId: number): Promise<void> {
-  await browser.storage.local.remove(`${RESOURCES_PREFIX}${tabId}`);
+export function upsertResource(resource: Resource): Promise<void> {
+  const tabId = resource.tabId;
+  const prev = upsertQueues.get(tabId) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(() => upsertResourceInternal(resource));
+  upsertQueues.set(tabId, next);
+  return next.finally(() => {
+    if (upsertQueues.get(tabId) === next) upsertQueues.delete(tabId);
+  });
+}
+
+async function clearTabResourcesInternal(tabId: number): Promise<void> {
+  const key = resourceKey(tabId);
+  await resourceStorage().remove(key);
+  await browser.storage.local.remove(key);
   broadcast({ type: 'resources:clear', payload: { tabId } });
 }
 
-/** Re-classify resources for a tab using URL path extensions before trusting MIME. */
-export async function reclassifyResourcesForTab(tabId: number): Promise<Resource[]> {
+export function clearTabResources(tabId: number): Promise<void> {
+  const prev = upsertQueues.get(tabId) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(() => clearTabResourcesInternal(tabId));
+  upsertQueues.set(tabId, next);
+  return next.finally(() => {
+    if (upsertQueues.get(tabId) === next) upsertQueues.delete(tabId);
+  });
+}
+
+async function reclassifyResourcesForTabInternal(tabId: number): Promise<Resource[]> {
+  const key = resourceKey(tabId);
+  const storage = resourceStorage();
   const resources = await getResourcesForTab(tabId);
+  const minSizeBytes = DEFAULT_SETTINGS.minSizeBytes;
   const reclassified = resources.map(resource => {
     const candidate: ResourceCandidate = {
       url: resource.url,
@@ -48,11 +89,24 @@ export async function reclassifyResourcesForTab(tabId: number): Promise<Resource
       detectedAt: resource.detectedAt || Date.now(),
     };
     return classifyResource(candidate);
-  });
+  }).filter(r => !(r.category === 'other' && (r.mime || '').split(';', 1)[0].trim().toLowerCase() === 'text/html'));
 
-  await browser.storage.local.set({ [`${RESOURCES_PREFIX}${tabId}`]: reclassified });
+  await storage.set({ [key]: reclassified });
   broadcast({ type: 'resources:reclassified', payload: { tabId, resources: reclassified } });
   return reclassified;
+}
+
+/** Re-classify resources for a tab using URL path extensions before trusting MIME. */
+export function reclassifyResourcesForTab(tabId: number): Promise<Resource[]> {
+  const prev = upsertQueues.get(tabId) ?? Promise.resolve();
+  let result: Resource[] = [];
+  const next = prev.catch(() => {}).then(async () => {
+    result = await reclassifyResourcesForTabInternal(tabId);
+  });
+  upsertQueues.set(tabId, next);
+  return next.then(() => result).finally(() => {
+    if (upsertQueues.get(tabId) === next) upsertQueues.delete(tabId);
+  });
 }
 
 export async function getSettings(): Promise<Settings> {

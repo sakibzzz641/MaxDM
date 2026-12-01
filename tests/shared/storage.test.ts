@@ -1,53 +1,60 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock browser APIs - need to mock before importing the storage module
-const mockStorage = new Map<string, unknown>();
-
-// Mock the WXT browser module
-vi.mock('wxt/browser', () => ({
-  browser: {
-    storage: {
-      local: {
-        get: vi.fn(async (keys: string | string[] | Record<string, unknown>) => {
-          if (Array.isArray(keys)) {
-            const result: Record<string, unknown> = {};
-            for (const k of keys) {
-              if (mockStorage.has(k)) result[k] = mockStorage.get(k);
-            }
-            return result;
-          }
-          if (typeof keys === 'object' && keys !== null) {
-            const result: Record<string, unknown> = {};
-            for (const k of Object.keys(keys)) {
-              if (mockStorage.has(k)) result[k] = mockStorage.get(k);
-            }
-            return result;
-          }
-          return mockStorage.has(keys) ? { [keys]: mockStorage.get(keys) } : {};
-        }),
-        set: vi.fn(async (items: Record<string, unknown>) => {
-          for (const [k, v] of Object.entries(items)) {
-            mockStorage.set(k, v);
-          }
-        }),
-        remove: vi.fn(async (keys: string | string[]) => {
-          const keyList = Array.isArray(keys) ? keys : [keys];
-          for (const k of keyList) mockStorage.delete(k);
-        }),
-      },
-    },
-    runtime: {
-      onMessage: { addListener: vi.fn() },
-      sendMessage: vi.fn(),
-      onInstalled: { addListener: vi.fn() },
-    },
-    alarms: { create: vi.fn(), onAlarm: { addListener: vi.fn() } },
-    action: { setBadgeText: vi.fn() },
-    downloads: { download: vi.fn(), onChanged: { addListener: vi.fn() } },
-    declarativeNetRequest: { updateDynamicRules: vi.fn() },
-    webRequest: { onHeadersReceived: { addListener: vi.fn() } },
-  },
+const { mockStorage, mockSessionStorage } = vi.hoisted(() => ({
+  mockStorage: new Map<string, unknown>(),
+  mockSessionStorage: new Map<string, unknown>(),
 }));
+
+vi.mock('wxt/browser', () => {
+  const createStorageArea = (store: Map<string, unknown>) => ({
+    get: vi.fn(async (keys: string | string[] | Record<string, unknown>) => {
+      if (Array.isArray(keys)) {
+        const result: Record<string, unknown> = {};
+        for (const k of keys) {
+          if (store.has(k)) result[k] = store.get(k);
+        }
+        return result;
+      }
+      if (typeof keys === 'object' && keys !== null) {
+        const result: Record<string, unknown> = {};
+        for (const k of Object.keys(keys)) {
+          if (store.has(k)) result[k] = store.get(k);
+        }
+        return result;
+      }
+      return store.has(keys) ? { [keys]: store.get(keys) } : {};
+    }),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) {
+        store.set(k, v);
+      }
+    }),
+    remove: vi.fn(async (keys: string | string[]) => {
+      const keyList = Array.isArray(keys) ? keys : [keys];
+      for (const k of keyList) store.delete(k);
+    }),
+  });
+  return {
+    browser: {
+      storage: {
+        local: createStorageArea(mockStorage),
+        session: createStorageArea(mockSessionStorage),
+      },
+      runtime: {
+        onMessage: { addListener: vi.fn() },
+        sendMessage: vi.fn(),
+        onInstalled: { addListener: vi.fn() },
+      },
+      alarms: { create: vi.fn(), onAlarm: { addListener: vi.fn() } },
+      action: { setBadgeText: vi.fn() },
+      downloads: { download: vi.fn(), onChanged: { addListener: vi.fn() } },
+      declarativeNetRequest: { updateDynamicRules: vi.fn() },
+      webRequest: { onHeadersReceived: { addListener: vi.fn() } },
+    },
+  };
+});
+// (runtime mocks are inside factory above)
 
 // Need to stub BroadcastChannel BEFORE the module is loaded
 class MockBroadcastChannel {
@@ -65,6 +72,7 @@ import { getResourcesForTab, upsertResource, clearTabResources, getSettings, set
 describe('Typed Storage + BroadcastChannel', () => {
   beforeEach(() => {
     mockStorage.clear();
+    mockSessionStorage.clear();
     vi.clearAllMocks();
   });
 
@@ -84,11 +92,19 @@ describe('Typed Storage + BroadcastChannel', () => {
   });
 
   describe('upsertResource', () => {
-    it('writes resource to storage under resources:<tabId>', async () => {
+    it('writes resource to session storage under resources:<tabId>', async () => {
       const resource = { id: 'test', url: 'https://example.com', filename: 'test.mp4', category: 'video' as const, tabId: 1, dedupeKey: 'key', source: 'performance' as const, detectedAt: Date.now() };
       await upsertResource(resource);
-      const stored = mockStorage.get('maxdm:resources:1');
-      expect(stored).toBeDefined();
+      expect(mockSessionStorage.get('maxdm:resources:1')).toBeDefined();
+      expect(mockStorage.get('maxdm:resources:1')).toBeUndefined();
+    });
+
+    it('serializes concurrent upserts so no resource is lost', async () => {
+      const a = { id: 'a', url: 'https://example.com/a.mp4', filename: 'a.mp4', category: 'video' as const, tabId: 1, dedupeKey: 'a', source: 'performance' as const, detectedAt: Date.now() };
+      const b = { id: 'b', url: 'https://example.com/b.mp4', filename: 'b.mp4', category: 'video' as const, tabId: 1, dedupeKey: 'b', source: 'performance' as const, detectedAt: Date.now() };
+      await Promise.all([upsertResource(a), upsertResource(b)]);
+      const result = await getResourcesForTab(1);
+      expect(result.map(r => r.dedupeKey).sort()).toEqual(['a', 'b']);
     });
   });
 
