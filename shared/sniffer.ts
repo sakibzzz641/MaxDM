@@ -1,5 +1,5 @@
 import type { ResourceCandidate, Settings } from './types';
-import { classifyResource } from './classifier';
+import { classifyResource, isManifestUrl } from './classifier';
 
 export interface Sniffer {
   start(): void;
@@ -14,9 +14,6 @@ export function createSniffer(
   settings: Settings,
   emit: (c: ResourceCandidate) => void
 ): Sniffer {
-  const originalFetch = window.fetch;
-  const originalXHROpen = XMLHttpRequest.prototype.open;
-  const originalXHRSend = XMLHttpRequest.prototype.send;
   let isActive = false;
   let mutationObserver: MutationObserver | null = null;
   let scanDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,15 +51,24 @@ export function createSniffer(
     } catch { return false; }
   };
 
+  const MIN_SIZE_CATEGORIES = new Set(['video', 'audio', 'compressed']);
+
   const shouldEmit = (candidate: ResourceCandidate): boolean => {
     if (candidate.url.startsWith('data:') || candidate.url.startsWith('blob:')) return false;
-
     if (!isAllowlisted(candidate.url) || isBlocklisted(candidate.url)) return false;
-    if (candidate.size !== undefined && candidate.size < settings.minSizeBytes) {
-      const category = candidate.mime?.split('/')[0] || '';
-      if (!['video', 'audio', 'document', 'subtitle', 'compressed'].includes(category)) {
-        return false;
-      }
+
+    const classified = classifyResource(candidate);
+    if (classified.category === 'other' && classified.mime?.split(';', 1)[0].trim().toLowerCase() === 'text/html') {
+      return false;
+    }
+
+    if (
+      candidate.size !== undefined &&
+      candidate.size < settings.minSizeBytes &&
+      MIN_SIZE_CATEGORIES.has(classified.category) &&
+      !isManifestUrl(candidate.url)
+    ) {
+      return false;
     }
     return true;
   };
@@ -181,13 +187,27 @@ export function createSniffer(
       const hrefHasExt = MEDIA_EXTENSIONS.some(ext => lowerHref.includes(ext));
       const textHasExt = MEDIA_EXTENSIONS.some(ext => lowerText.endsWith(ext));
 
-      if (href && !href.startsWith('data:') && !href.startsWith('blob:') && !href.startsWith('javascript:') && !href.startsWith('mailto:')) {
-        if (hrefHasExt) {
-          candidates.push({ url: resolveUrl(href), source: 'dom', tabId, detectedAt: Date.now() });
-        } else if (textHasExt && visibleText) {
-          // Extensionless SPA/Alist route with visible filename — resolve href and use visible text as filename
-          candidates.push({ url: resolveUrl(href), filename: visibleText, source: 'dom', tabId, detectedAt: Date.now() });
-        }
+      if (!href || href.startsWith('data:') || href.startsWith('blob:') || href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('#')) return;
+      const resolved = resolveUrl(href);
+      if (hrefHasExt) {
+        candidates.push({ url: resolved, source: 'dom', tabId, detectedAt: Date.now() });
+      } else if (textHasExt && visibleText) {
+        // Extensionless SPA/Alist route with visible filename
+        candidates.push({ url: resolved, filename: visibleText, source: 'dom', tabId, detectedAt: Date.now() });
+      } else {
+        // Extensionless direct-download endpoints (no page extension, no trailing slash).
+        try {
+          const u = new URL(resolved);
+          if (u.origin === window.location.origin) {
+            const path = u.pathname;
+            const last = path.split('/').pop() || '';
+            const hasExt = /\.[a-z0-9]{1,8}$/i.test(last);
+            const pageLike = /\.(html?|php|asp|aspx|jsp|cgi)$/i.test(last);
+            if (!hasExt && !pageLike && !path.endsWith('/') && last.length > 0) {
+              candidates.push({ url: resolved, source: 'dom', tabId, detectedAt: Date.now() });
+            }
+          }
+        } catch { /* ignore */ }
       }
     });
 
@@ -248,47 +268,7 @@ export function createSniffer(
         });
       }
 
-      // Network interception
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const response = await originalFetch(input, init);
-        const url = response.url;
-        const headers: Record<string, string> = {};
-        response.headers.forEach((value, key) => {
-          headers[key] = value;
-        });
-        const contentLength = headers['content-length'];
-        const size = contentLength ? parseInt(contentLength, 10) : undefined;
-
-        const candidate = handleFetchResponse(url, headers, size);
-        if (candidate) emitIfValid(candidate);
-
-        return response;
-      };
-
-      XMLHttpRequest.prototype.open = function(method: string, url: string | URL) {
-        (this as any)._maxdm_url = url;
-        return originalXHROpen.apply(this, arguments as any);
-      };
-
-      XMLHttpRequest.prototype.send = function(body?: Document | BodyInit | null) {
-        this.addEventListener('load', () => {
-          if (this.status >= 200 && this.status < 300) {
-            const url = (this as any)._maxdm_url || this.responseURL;
-            const headers: Record<string, string> = {};
-            const headerString = this.getAllResponseHeaders();
-            headerString.split('\r\n').forEach(line => {
-              const [key, ...valueParts] = line.split(':');
-              if (key && valueParts.length) {
-                headers[key.toLowerCase().trim()] = valueParts.join(':').trim();
-              }
-            });
-            const size = this.response ? (typeof this.response === 'string' ? this.response.length : this.response.byteLength) : undefined;
-            const candidate = handleFetchResponse(url, headers, size);
-            if (candidate) emitIfValid(candidate);
-          }
-        });
-        return originalXHRSend.apply(this, arguments as any);
-      };
+      // Network interception is handled by the MAIN-world content script at document_start.
     },
 
     stop() {
@@ -304,10 +284,6 @@ export function createSniffer(
         clearTimeout(scanDebounceTimer);
         scanDebounceTimer = null;
       }
-
-      window.fetch = originalFetch;
-      XMLHttpRequest.prototype.open = originalXHROpen;
-      XMLHttpRequest.prototype.send = originalXHRSend;
     },
 
     scanDOM,

@@ -38,8 +38,24 @@ export function extractFilename(candidate: ResourceCandidate): string {
   const url = new URL(candidate.url);
   let name = url.pathname.split('/').pop() || 'resource';
   try { name = decodeURIComponent(name); } catch { /* ignore */ }
-  if (!name.includes('.')) name = `${name}.unknown`;
   return name;
+}
+
+function getPathname(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+function getExtension(value: string | undefined): string {
+  if (!value) return '';
+  const clean = value.split(/[?#]/, 1)[0];
+  const last = clean.split('/').pop() || clean;
+  const dot = last.lastIndexOf('.');
+  if (dot <= 0 || dot === last.length - 1) return '';
+  return last.slice(dot + 1).toLowerCase();
 }
 
 export function isManifestUrl(url: string): boolean {
@@ -80,35 +96,40 @@ const MEDIA_EXTENSIONS_PRIORITY: Record<string, Category> = {
   torrent: 'torrent',
 };
 
+function normalizeMime(mime: string | undefined): string | undefined {
+  if (!mime) return undefined;
+  const normalized = mime.split(';', 1)[0].trim().toLowerCase();
+  return normalized || undefined;
+}
+
+function isDownloadableDocumentMime(mime: string | undefined): boolean {
+  return mime === 'application/pdf' || mime === 'text/plain' || mime === 'application/rtf';
+}
+
 export function classifyResource(candidate: ResourceCandidate): Resource {
   let category: Category = 'other';
 
-  // ALWAYS check URL file extension FIRST (priority over spoofed MIME).
-  // Parse pathname so query parameters and fragments do not hide the extension.
-  let pathname = candidate.url;
-  try {
-    pathname = new URL(candidate.url).pathname;
-  } catch {
-    // Keep the input as-is for non-standard URLs; magnet links are handled below.
-  }
-  const urlExt = pathname.split('.').pop()?.toLowerCase() || '';
+  const pathname = getPathname(candidate.url);
+  const urlExt = getExtension(pathname);
+  const filenameExt = getExtension(candidate.filename);
+  const contentDispositionExt = getExtension(parseContentDisposition(candidate.headers?.['content-disposition']));
+  const ext = urlExt || filenameExt || contentDispositionExt;
+  const mime = normalizeMime(candidate.mime);
   const urlLower = candidate.url.toLowerCase();
 
-  // Check for magnet links
   if (urlLower.startsWith('magnet:')) {
     category = 'torrent';
-  }
-  // Check known extensions in the URL pathname with priority
-  else if (MEDIA_EXTENSIONS_PRIORITY[urlExt]) {
-    category = MEDIA_EXTENSIONS_PRIORITY[urlExt];
-  }
-  // Fallback to MIME type if no priority extension matched
-  else if (candidate.mime && MIME_TO_CATEGORY[candidate.mime]) {
-    category = MIME_TO_CATEGORY[candidate.mime];
-  }
-  // Fallback to generic extension mapping
-  else {
-    category = EXT_TO_CATEGORY[urlExt] || 'other';
+  } else if (ext && MEDIA_EXTENSIONS_PRIORITY[ext]) {
+    category = MEDIA_EXTENSIONS_PRIORITY[ext];
+  } else if (ext && EXT_TO_CATEGORY[ext]) {
+    category = EXT_TO_CATEGORY[ext];
+  } else if (mime && MIME_TO_CATEGORY[mime]) {
+    const mimeCategory = MIME_TO_CATEGORY[mime];
+    // Never classify plain HTML pages as downloadable document noise.
+    // Only treat document MIME as a document when it is a direct downloadable type.
+    if (mimeCategory !== 'document' || isDownloadableDocumentMime(mime)) {
+      category = mimeCategory;
+    }
   }
 
   return {

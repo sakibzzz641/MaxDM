@@ -108,6 +108,35 @@ describe('Classifier Engine', () => {
       const candidate = { ...baseCandidate, url: 'magnet:?xt=urn:btih:abcdef', mime: undefined };
       expect(classifyResource(candidate).category).toBe('torrent');
     });
+
+    it('falls back to candidate filename extension when URL path has no extension', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://example.com/files/movie',
+        filename: 'movie.mkv',
+        mime: undefined,
+      };
+      expect(classifyResource(candidate).category).toBe('video');
+    });
+
+    it('prefers URL pathname extension over filename extension', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://example.com/files/report.pdf',
+        filename: 'report.txt',
+        mime: undefined,
+      };
+      expect(classifyResource(candidate).category).toBe('document');
+    });
+
+    it('does not classify plain HTML pages as downloadable documents', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://example.com/page',
+        mime: 'text/html',
+      };
+      expect(classifyResource(candidate).category).toBe('other');
+    });
   });
 
   describe('parseContentDisposition', () => {
