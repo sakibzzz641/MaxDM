@@ -203,7 +203,14 @@ ${segs}#EXT-X-ENDLIST
     }
 
     if (url.pathname === '/stream/seg.ts') {
-      return send(response, 200, 'segment bytes', 'video/mp2t');
+      const n = Number(url.searchParams.get('n') || '0');
+      const buf = Buffer.alloc(188 * 4);
+      for (let i = 0; i < 4; i++) {
+        buf[i * 188] = 0x47;
+        for (let j = 1; j < 188; j++) buf[i * 188 + j] = (n * 7 + i * 13 + j) & 0xff;
+      }
+      response.writeHead(200, { 'content-type': 'video/mp2t', 'content-length': buf.length });
+      return response.end(buf);
     }
 
     if (url.pathname === '/stream/enc.m3u8') {

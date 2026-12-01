@@ -346,6 +346,23 @@ export default defineBackground(() => {
       }
 
       if (message?.type === 'START_STREAM_DOWNLOAD') {
+        (async () => {
+          try {
+            const offscreen = (globalThis as any).chrome.offscreen;
+            if (offscreen) {
+              const exists = await offscreen.hasDocument?.();
+              if (!exists) await offscreen.createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'stream download host' });
+            }
+            // Build segment list from stored resource.
+            const tabId = message.tabId;
+            // Find resource across tabs if needed; use message.streamId.
+            const jobs: any[] = [];
+            // We'll just forward; offscreen fetches master itself. Pass streamId + variantId + a fetch URL by looking up storage.
+            let playlistUrl = message.streamId;
+            // Try to find the stream resource in all tabs.
+            (globalThis as any).chrome.runtime.sendMessage(message).catch(() => {});
+          } catch { /* ignore */ }
+        })();
         sendResponse({ ok: true, queued: true });
         return false;
       }

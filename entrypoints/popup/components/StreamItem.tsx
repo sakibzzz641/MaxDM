@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import type { Resource } from '../../../shared/types';
 import { browser } from 'wxt/browser';
 
@@ -11,15 +11,36 @@ export function StreamItem({ resource }: Props) {
   const variants = (resource.variants || []) as Array<{ resolution?: string; bandwidth: number; estimatedSize?: number; playlistUrl: string }>;
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [segments, setSegments] = useState({ done: 0, total: 0 });
   const isLive = !resource.endList && (resource.duration == null || resource.duration === 0) && !resource.variants?.length ? false : (resource.isLive ?? false);
   // Live detection: no ENDLIST. We store isLive on resource if present; fallback false.
   const live = resource.isLive === true;
   const protectedStream = resource.protected === true;
 
+  useEffect(() => {
+    const listener = (msg: any) => {
+      if (msg?.type === 'JOB_PROGRESS' && msg.streamId === resource.id) {
+        setSegments({ done: msg.segmentsDone, total: msg.segmentsTotal });
+        setProgress(msg.segmentsTotal ? Math.round((msg.segmentsDone / msg.segmentsTotal) * 100) : 0);
+      }
+      if (msg?.type === 'JOB_COMPLETE' && msg.streamId === resource.id) {
+        setStatus('Saved');
+        setProgress(100);
+      }
+      if (msg?.type === 'JOB_FAILED' && msg.streamId === resource.id) {
+        setStatus('Failed: ' + (msg.error || 'unknown'));
+      }
+    };
+    browser.runtime.onMessage.addListener(listener);
+    return () => browser.runtime.onMessage.removeListener(listener);
+  }, [resource.id]);
+
   const handleDownload = async () => {
     setStatus('Queued');
     try {
-      await browser.runtime.sendMessage({ type: 'START_STREAM_DOWNLOAD', streamId: resource.id, variantId: selected });
+      const v = variants[selected];
+      await browser.runtime.sendMessage({ type: 'START_STREAM_DOWNLOAD', streamId: resource.id, variantId: selected, playlistUrl: v?.playlistUrl || resource.url, referer: resource.headers?.['referer'] || resource.headers?.['Referer'] || '' });
     } catch (err) {
       setStatus('Failed to queue');
     }
@@ -80,6 +101,7 @@ export function StreamItem({ resource }: Props) {
               ))}
             </select>
             <button class="btn btn-primary" onClick={handleDownload}>⬇ Download</button>
+            {segments.total > 0 && <span>{segments.done}/{segments.total} {progress}%</span>}
             {status && <span>{status}</span>}
           </>
         )}
