@@ -63,3 +63,5 @@ If a skill is not installed, follow the same discipline manually and note it in 
   superpowers:systematic-debugging. Do not guess-patch.
 - Never reuse a file name for a rewritten helper script; create a new versioned file.
 - Never push. Only commit locally.
+
+Definition of done: A task that only adds failing specs is complete only when the specs run and fail for the documented reason.

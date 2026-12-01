@@ -23,7 +23,7 @@ Next action: T0.3 write failing e2e specs for all fixture cases.
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.
 - T0.2 harness uses Playwright-bundled Chromium and passes; system Chrome was not used.
-T0.3 specs written in `tests/e2e/fixtures.spec.ts`; initial test run produces expected errors/timeouts because resource detection is not yet wired into the sniffer/browser-page path. These specs serve as the regression gate for later phases when detection logic ships.
+T0.3 6 fixture specs + 1 smoke spec written in `tests/e2e/fixtures.spec.ts` and `tests/e2e/popup.smoke.spec.ts`; each test launches its own fixture server + bundled-Chromium extension. All 7 specs timed out (~20s) because the popup `.resource-list:not(.loading)` never became visible — resource detection is not yet implemented; resources are absent from the popup list, which is the documented failure reason. Smoke test (1/1) passes with bundled Chromium; fixture specs fail for correct reason: expected filenames absent from popup list because detection not yet connected.
 
 ## Review notes
 - T0.1 review: no actionable findings. Dynamic-link script execution, exact nginx rendering, and fetching every direct-link file were considered outside the fixture-server task; browser behavior is deferred to T0.2/T0.3.
