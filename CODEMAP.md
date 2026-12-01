@@ -1,0 +1,34 @@
+# CODEMAP.md - File Index
+Keep one line per file. Update when you create, move, or change the purpose of a file.
+Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
+
+## Entrypoints
+- entrypoints/background.ts - service worker: webRequest listener, message router, badge, downloads, DNR rules
+- entrypoints/content.ts - isolated content script: DOM scan, MutationObserver, relay from MAIN world
+- entrypoints/mainWorld.ts - (NEW, Phase 1) MAIN-world fetch/XHR interception
+- entrypoints/popup/ - Mode 1 quick sniffer UI
+- entrypoints/grabber/ - Mode 2 Advanced Grabber UI (output file: grabber.html)
+- entrypoints/options/ - settings UI
+
+## Shared
+- shared/types.ts - Resource, ResourceCandidate, Settings, CrawlState, FilterState, Category
+- shared/constants.ts - MIME/extension maps, defaults
+- shared/classifier.ts - classifyResource, extractFilename, parseContentDisposition
+- shared/sniffer.ts - DOM extraction helpers
+- shared/crawlEngine.ts - crawl orchestration (to be refactored onto adapters)
+- shared/adapters/ - (NEW, Phase 3) activeTab, alist, directoryIndex, staticHtml
+- shared/filterEngine.ts - size/duration/keyword filters, sorting, counters
+- shared/downloader.ts - download and export generators
+- shared/storage.ts - typed chrome.storage wrapper
+- shared/messages.ts - (NEW, Phase 1) typed runtime messages
+- shared/utils.ts - dedupeKey, normalizeUrl, formatBytes, debounce
+
+## Tests
+- tests/shared/ - unit tests for pure modules
+- tests/e2e/fixture/server.mjs - (NEW, Phase 0) local fixture server
+- tests/e2e/harness.ts - (NEW, Phase 0) Playwright real-Chrome loader
+- tests/e2e/*.spec.ts - real-browser specs
+
+## Docs
+- docs/superpowers/specs/2026-11-30-maxdm-browser-extension-design.md - original spec (partly wrong, see AGENTS.md architecture rules)
+- AGENTS.md / PLAN.md / PROGRESS.md / CODEMAP.md - this kit
