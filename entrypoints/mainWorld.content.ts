@@ -1,5 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import type { ResourceCandidate } from '../shared/types';
+import { createMainWorldResourceMessage } from '../shared/mainWorldBridge';
 
 // MAIN-world content script: runs in the page context, can intercept fetch/XHR and access page variables
 export default defineContentScript({
@@ -79,7 +80,7 @@ function classifyByExtension(url: string): string {
 }
 
 function sendResource(candidate: ResourceCandidate) {
-  chrome.runtime.sendMessage({ type: 'sniffer:resource', payload: candidate });
+  window.postMessage(createMainWorldResourceMessage(candidate), window.location.origin);
 }
 
 // Hook fetch in MAIN world
@@ -287,16 +288,6 @@ if (typeof MutationObserver !== 'undefined') {
     attributeFilter: ['href', 'src', 'data-href', 'data-url', 'data-path', 'data-name', 'data-size'],
   });
 }
-
-// Listen for scan requests from background
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === 'sniffer:scan') {
-    scanDOM();
-    sendResponse({ ok: true });
-    return true;
-  }
-  return false;
-});
 
 console.log('[MaxDM MAIN] Sniffer initialized');
   },

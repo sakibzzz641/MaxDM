@@ -1,7 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createSniffer } from '../shared/sniffer';
-import { getSettings, upsertResource } from '../shared/storage';
-import { classifyResource } from '../shared/classifier';
+import { getSettings } from '../shared/storage';
+import { isMainWorldResourceMessage } from '../shared/mainWorldBridge';
 import type { ResourceCandidate } from '../shared/types';
 import { browser } from 'wxt/browser';
 
@@ -54,5 +54,14 @@ export default defineContentScript({
         return false;
       });
     });
+
+    // Bridge MAIN-world detections to the background through the isolated content script.
+    window.addEventListener('message', (event: MessageEvent<unknown>) => {
+      if (event.source !== window || !isMainWorldResourceMessage(event.data)) return;
+      const candidate: ResourceCandidate = { ...event.data.payload, tabId: (browser as any).tabs?.TAB_ID ?? 0 };
+      browser.runtime.sendMessage({ type: 'sniffer:resource', payload: candidate }).catch((err) => {
+        console.error('[MaxDM] Failed to relay MAIN-world resource:', err);
+      });
+    }, false);
   },
 });

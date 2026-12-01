@@ -62,3 +62,4 @@ If a skill is not installed, follow the same discipline manually and note it in 
 - If blocked twice on the same error, stop, write the blocker in PROGRESS.md, and follow
   superpowers:systematic-debugging. Do not guess-patch.
 - Never reuse a file name for a rewritten helper script; create a new versioned file.
+- Never push. Only commit locally.

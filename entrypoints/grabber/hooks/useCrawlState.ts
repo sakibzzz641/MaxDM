@@ -18,7 +18,7 @@ export function useCrawlState() {
 
   const importTabResources = useCallback(async (tabId: number) => {
     try {
-      const response = await browser.runtime.sendMessage({ type: 'GET_RESOURCES', tabId });
+      const response: { ok?: boolean; resources?: Resource[] } = await browser.runtime.sendMessage({ type: 'GET_RESOURCES', tabId });
       if (response?.ok && Array.isArray(response.resources)) {
         // Re-classify resources to fix misclassifications (e.g., Image → Video)
         const reclassified = response.resources.map(r => {

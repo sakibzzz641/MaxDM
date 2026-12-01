@@ -17,7 +17,7 @@ export interface ResourceCandidate {
   filename?: string;
   size?: number;
   tabId: number;
-  source: 'performance' | 'fetch' | 'xhr' | 'dom' | 'blob' | 'webRequest' | 'crawl';
+  source: 'performance' | 'fetch' | 'xhr' | 'dom' | 'blob' | 'webRequest' | 'crawl' | 'alist-api';
   detectedAt: number;
 }
 
