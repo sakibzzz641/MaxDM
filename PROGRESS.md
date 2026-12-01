@@ -2,7 +2,7 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: F part 1 + F3 complete. F4a/F4b/F4c/F4d not started.
+- Phase: F part 1 + F3 + F4a complete. F4b/F4c/F4d not started. Offscreen host proven alive 60s.
 - Current task: F0/F1/F2 done; awaiting next instruction. Do not start Phase C.
 - Last green commit: 094c498
 - Branch: main
