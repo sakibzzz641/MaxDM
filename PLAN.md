@@ -2,7 +2,7 @@
 Mark `[x]` only when the task's acceptance line is verified. One commit per task.
 
 ## Phase 0 - Real-browser test harness (do this first)
-- [ ] T0.1 Fixture server `tests/e2e/fixture/server.mjs` serving: (a) page with direct `.mp4`/`.pdf`/`.zip` links, (b) page where JS inserts extensionless links whose visible text ends in `.mkv`, (c) page that fetches `index.m3u8?token=1` via XHR with spoofed `image/png` MIME, (d) fake Alist: `POST /api/fs/list` returning `{data:{content:[{name,size,is_dir}]}}` plus `/d/<path>` file endpoints, (e) nginx-style autoindex page, (f) endpoint requiring a Referer header.
+- [x] T0.1 Fixture server `tests/e2e/fixture/server.mjs` serving: (a) page with direct `.mp4`/`.pdf`/`.zip` links, (b) page where JS inserts extensionless links whose visible text ends in `.mkv`, (c) page that fetches `index.m3u8?token=1` via XHR with spoofed `image/png` MIME, (d) fake Alist: `POST /api/fs/list` returning `{data:{content:[{name,size,is_dir}]}}` plus `/d/<path>` file endpoints, (e) nginx-style autoindex page, (f) endpoint requiring a Referer header.
   Acceptance: `node tests/e2e/fixture/server.mjs` serves all six; curl proves each.
 - [ ] T0.2 Playwright harness `tests/e2e/harness.ts` using `launchPersistentContext` with `--load-extension=.output/chrome-mv3`; helper to open popup page and read the resource list.
   Acceptance: a smoke test opens the popup in real Chrome and passes in CI-less local run via `npm run test:e2e`.

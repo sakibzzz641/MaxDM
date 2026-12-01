@@ -1,0 +1,109 @@
+import { createServer } from 'node:http';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const html = (body) => `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>MaxDM E2E Fixture</title></head>
+<body>${body}</body>
+</html>`;
+
+const send = (response, statusCode, body, contentType = 'text/html; charset=utf-8') => {
+  response.writeHead(statusCode, { 'content-type': contentType });
+  response.end(body);
+};
+
+export function createFixtureServer() {
+  return createServer(async (request, response) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
+
+    if (url.pathname === '/direct') {
+      return send(response, 200, html('<a href="/files/sample.mp4">Sample video</a><a href="/files/guide.pdf">Guide</a><a href="/files/archive.zip">Archive</a>'));
+    }
+
+    if (url.pathname === '/dynamic') {
+      return send(response, 200, html(`<div id="links"></div><script>
+        const link = document.createElement('a');
+        link.href = '/files/movie';
+        link.textContent = 'movie.mkv';
+        document.querySelector('#links').append(link);
+      </script>`));
+    }
+
+    if (url.pathname === '/manifest') {
+      return send(response, 200, html(`<script>
+        const request = new XMLHttpRequest();
+        request.open('GET', '/media/index.m3u8?token=1');
+        request.send();
+      </script>`));
+    }
+
+    if (url.pathname === '/media/index.m3u8') {
+      return send(response, 200, '#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST\n', 'image/png');
+    }
+
+    if (url.pathname === '/api/fs/list') {
+      if (request.method !== 'POST') {
+        return send(response, 405, JSON.stringify({ error: 'POST required' }), 'application/json; charset=utf-8');
+      }
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      try {
+        JSON.parse(body);
+      } catch {
+        return send(response, 400, JSON.stringify({ error: 'Invalid JSON' }), 'application/json; charset=utf-8');
+      }
+      return send(response, 200, JSON.stringify({
+        data: {
+          content: [
+            { name: 'video.mkv', size: 2048, is_dir: false },
+            { name: 'Documents', size: 0, is_dir: true },
+          ],
+        },
+      }), 'application/json; charset=utf-8');
+    }
+
+    if (url.pathname.startsWith('/d/')) {
+      return send(response, 200, 'fixture video bytes', 'application/octet-stream');
+    }
+
+    if (url.pathname === '/autoindex/' || url.pathname === '/autoindex') {
+      return send(response, 200, html('<h1>Index of /autoindex/</h1><a href="report.pdf">report.pdf</a><a href="nested/">nested/</a>'));
+    }
+
+    if (url.pathname === '/autoindex/nested/' || url.pathname === '/autoindex/nested') {
+      return send(response, 200, html('<h1>Index of /autoindex/nested/</h1><a href="detail.zip">detail.zip</a>'));
+    }
+
+    if (url.pathname === '/referer-required') {
+      const expectedReferer = `http://${request.headers.host}/allowed-page`;
+      if (request.headers.referer !== expectedReferer) {
+        return send(response, 403, 'Referer required', 'text/plain; charset=utf-8');
+      }
+      return send(response, 200, 'referer-authorized fixture bytes', 'application/octet-stream');
+    }
+
+    if (url.pathname === '/allowed-page') {
+      return send(response, 200, html('<a href="/referer-required">Protected download</a>'));
+    }
+
+    if (url.pathname.startsWith('/files/')) {
+      return send(response, 200, `fixture file: ${url.pathname.slice('/files/'.length)}`, 'application/octet-stream');
+    }
+
+    return send(response, 404, 'Not found', 'text/plain; charset=utf-8');
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const port = Number.parseInt(process.env.PORT ?? '4173', 10);
+  const host = process.env.HOST ?? '127.0.0.1';
+  const server = createFixtureServer();
+  server.listen(port, host, () => {
+    const address = server.address();
+    console.log(`MaxDM E2E fixture server listening at http://${host}:${address.port}`);
+  });
+  const shutdown = () => server.close(() => process.exit(0));
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
