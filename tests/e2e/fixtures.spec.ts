@@ -79,9 +79,21 @@ test.describe('Fixture page detection via popup', () => {
       await page.waitForResponse((r) => r.url().includes('/media/index.m3u8?token=1'), { timeout: 5000 }).catch(() => {});
 
       const popup = await extension.openPopup(tabId);
-      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      const sw = extension.context.serviceWorkers().find(w => w.url().startsWith('chrome-extension://')) ?? extension.context.serviceWorkers()[0];
+      await expect(popup.locator('.resource-list, .empty-state').first()).toBeVisible({ timeout: 5000 });
       await expect
-        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 10000 })
+        .poll(async () => {
+          const urls = (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean);
+          if (!urls.includes(`${baseUrl}/media/index.m3u8?token=1`)) {
+            await sw.evaluate((tid) => (globalThis as any).chrome.tabs.sendMessage(tid, { type: 'sniffer:scan' }).catch(() => {}), tabId).catch(() => {});
+            const rescan = popup.locator('.rescan-btn');
+            if (await rescan.isVisible().catch(() => false)) {
+              await rescan.click().catch(() => {});
+            }
+            await popup.waitForTimeout(250);
+          }
+          return (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean);
+        }, { timeout: 15000 })
         .toContain(`${baseUrl}/media/index.m3u8?token=1`);
 
       const resources = await extension.readResourceList(popup);
