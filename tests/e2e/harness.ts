@@ -26,37 +26,42 @@ export interface ExtensionHarness {
 
 export async function launchExtension(): Promise<ExtensionHarness> {
   const userDataDir = await mkdtemp(path.join(tmpdir(), 'maxdm-e2e-'));
-  let context: BrowserContext;
+  let context: BrowserContext | undefined;
+  let cleaned = false;
+  const cleanup = async () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      if (context) await context.close();
+    } finally {
+      await rm(userDataDir, { recursive: true, force: true });
+    }
+  };
 
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
       headless: false,
       args: [
-        `--no-first-run`,
-        `--no-default-browser-check`,
+        '--no-first-run',
+        '--no-default-browser-check',
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
       ],
     });
   } catch (error) {
-    await rm(userDataDir, { recursive: true, force: true });
+    await cleanup();
     throw error;
   }
 
   try {
-    // Wait for the extension to be ready and service worker to register
-    const serviceWorker = await context.waitForEvent('serviceworker', { timeout: 30_000 });
-    console.log('[Harness] Service worker detected:', serviceWorker.url());
+    const existing = context.serviceWorkers().find((sw) => sw.url().startsWith('chrome-extension://'));
+    const serviceWorker = existing ?? await context.waitForEvent('serviceworker', {
+      predicate: (sw) => sw.url().startsWith('chrome-extension://'),
+      timeout: 10_000,
+    });
     const extensionId = new URL(serviceWorker.url()).host;
-    if (!extensionId) throw new Error(`Unable to get extension ID from service worker URL: ${serviceWorker.url()}`);
-
-    // Verify the extension is actually loaded by checking chrome://extensions
-    const checkPage = await context.newPage();
-    try {
-      await checkPage.goto('chrome://extensions');
-      await checkPage.waitForTimeout(1000);
-    } finally {
-      await checkPage.close();
+    if (!extensionId) {
+      throw new Error(`Unable to derive extension ID from service worker URL: ${serviceWorker.url()}`);
     }
 
     return {
@@ -82,9 +87,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
         return page;
       },
       async readResourceList(page) {
-        // Wait for the resource list to be visible (renders in all states: loading, empty, with resources)
         await page.locator('.resource-list').waitFor({ state: 'visible', timeout: 10_000 });
-        // Extract structured data from each resource item
         return page.locator('.resource-list .resource-item').evaluateAll(items =>
           items.map(item => ({
             filename: item.querySelector('.resource-name')?.textContent?.trim() || '',
@@ -96,16 +99,17 @@ export async function launchExtension(): Promise<ExtensionHarness> {
         );
       },
       async close() {
-        try {
-          await context.close();
-        } finally {
-          await rm(userDataDir, { recursive: true, force: true });
-        }
+        await cleanup();
       },
     };
   } catch (error) {
-    await context.close();
-    await rm(userDataDir, { recursive: true, force: true });
+    await cleanup();
+    if (error instanceof Error && /Timeout|serviceworker/i.test(error.message)) {
+      throw new Error(
+        'No chrome-extension:// service worker appeared within 10s. Foreign service workers are ignored; ensure MaxDM loaded from .output/chrome-mv3.',
+        { cause: error }
+      );
+    }
     throw error;
   }
 }

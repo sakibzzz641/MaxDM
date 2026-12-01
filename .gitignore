@@ -1,6 +1,7 @@
 node_modules/
 .output/
 .wxt/
+.dev-profile/
 test-results/
 playwright-report/
 *.log

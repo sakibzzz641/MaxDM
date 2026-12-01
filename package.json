@@ -14,6 +14,7 @@
     "test:run": "vitest run",
     "pretest:e2e": "wxt build -b chrome",
     "test:e2e": "playwright test",
+    "dev:browser": "node scripts/dev-browser.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx"
   },
