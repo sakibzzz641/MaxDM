@@ -1,6 +1,6 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
-import { upsertResource, reclassifyResourcesForTab, getSettings } from '../shared/storage';
+import { upsertResource, reclassifyResourcesForTab, getSettings, waitForTabQueue } from '../shared/storage';
 import { classifyResource, parseContentDisposition } from '../shared/classifier';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import type { ResourceCandidate } from '../shared/types';
@@ -267,12 +267,16 @@ export default defineBackground(() => {
           sendResponse({ ok: false, resources: [] });
           return false;
         }
-        reclassifyResourcesForTab(tabId).then(resources => {
-          sendResponse({ ok: true, resources });
-        }).catch(err => {
-          console.error('[MaxDM] Failed to get/reclassify resources for tab:', err);
-          sendResponse({ ok: false, resources: [] });
-        });
+        void (async () => {
+          try {
+            await waitForTabQueue(tabId);
+            const resources = await reclassifyResourcesForTab(tabId);
+            sendResponse({ ok: true, resources });
+          } catch (err) {
+            console.error('[MaxDM] Failed to get/reclassify resources for tab:', err);
+            sendResponse({ ok: false, resources: [] });
+          }
+        })();
         return true;
       }
 

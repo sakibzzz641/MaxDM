@@ -7,6 +7,10 @@ const SETTINGS_KEY = 'maxdm:settings';
 const RESOURCES_PREFIX = 'maxdm:resources:';
 const upsertQueues = new Map<number, Promise<void>>();
 
+export function waitForTabQueue(tabId: number): Promise<void> {
+  return (upsertQueues.get(tabId) ?? Promise.resolve()).catch(() => {});
+}
+
 function resourceStorage(): any {
   return (browser.storage as any).session ?? browser.storage.local;
 }

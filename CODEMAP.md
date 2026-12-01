@@ -3,7 +3,7 @@ Keep one line per file. Update when you create, move, or change the purpose of a
 Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 
 ## Entrypoints
-- entrypoints/background.ts - service worker: webRequest listener, message router, badge, downloads, DNR rules
+- entrypoints/background.ts - service worker: webRequest onHeadersReceived classification/min-size gating, scan fallback via scripting.executeScript, message router, GET_RESOURCES waits for per-tab queue
 - entrypoints/content.ts - isolated content script: DOM scan, MutationObserver, relay from MAIN world
 - entrypoints/mainWorld.ts - (NEW, Phase 1) MAIN-world fetch/XHR interception
 - entrypoints/popup/ - Mode 1 quick sniffer UI
@@ -19,7 +19,7 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 - shared/adapters/ - (NEW, Phase 3) activeTab, alist, directoryIndex, staticHtml
 - shared/filterEngine.ts - size/duration/keyword filters, sorting, counters
 - shared/downloader.ts - download and export generators
-- shared/storage.ts - typed chrome.storage wrapper
+- shared/storage.ts - per-tab serialized upsert/clear/reclassify queue; per-tab resources in storage.session with legacy local migration
 - shared/messages.ts - (NEW, Phase 1) typed runtime messages
 - shared/utils.ts - dedupeKey, normalizeUrl, formatBytes, debounce
 
