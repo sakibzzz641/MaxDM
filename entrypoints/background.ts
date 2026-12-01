@@ -295,13 +295,21 @@ export default defineBackground(() => {
                 if (pl.type === 'master') {
                   const variants = [];
                   let totalDur = 0;
+                  let isLive = false;
+                  let protectedStream = false;
                   for (const v of pl.data.variants) {
                     let dur = 0;
                     try {
                       const vr = await fetch(v.uri, fetchOpts);
                       const vtext = await vr.text();
                       const vpl = parsePlaylist(vtext, v.uri);
-                      if (vpl.type === 'media') dur = vpl.data.totalDuration;
+                      if (vpl.type === 'media') {
+                        dur = vpl.data.totalDuration;
+                        if (vpl.data.isLive) isLive = true;
+                        for (const seg of vpl.data.segments) {
+                          if (seg.key && seg.key.method && seg.key.method !== 'AES-128' && seg.key.method !== 'NONE') protectedStream = true;
+                        }
+                      }
                     } catch { }
                     variants.push({ resolution: v.resolution, bandwidth: v.bandwidth, estimatedSize: dur > 0 ? Math.round((v.bandwidth * dur) / 8) : undefined, playlistUrl: v.uri });
                     if (dur > totalDur) totalDur = dur;
@@ -314,6 +322,8 @@ export default defineBackground(() => {
                     mime: 'application/vnd.apple.mpegurl',
                     size: undefined,
                     duration: totalDur || undefined,
+                    isLive,
+                    protected: protectedStream,
                     variants,
                     source: 'webRequest' as any,
                     tabId,
@@ -333,6 +343,11 @@ export default defineBackground(() => {
           }
         })();
         return true;
+      }
+
+      if (message?.type === 'START_STREAM_DOWNLOAD') {
+        sendResponse({ ok: true, queued: true });
+        return false;
       }
 
       if (message?.type === 'GET_RESOURCES') {

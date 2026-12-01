@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { ResourceItem } from './ResourceItem';
+import { StreamItem } from './StreamItem';
 
 interface ResourceListProps {
   resources: any[];
@@ -26,9 +27,13 @@ export function ResourceList({ resources, loading, settings }: ResourceListProps
 
   return (
     <ul class="resource-list">
-      {resources.map(resource => (
-        <ResourceItem key={resource.id} resource={resource} settings={settings} />
-      ))}
+      {resources.map(resource =>
+        resource.variants ? (
+          <StreamItem key={resource.id} resource={resource} />
+        ) : (
+          <ResourceItem key={resource.id} resource={resource} settings={settings} />
+        )
+      )}
     </ul>
   );
 }

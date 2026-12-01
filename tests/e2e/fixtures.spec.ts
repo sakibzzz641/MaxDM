@@ -162,6 +162,11 @@ test.describe('Fixture page detection via popup', () => {
         return list[0]?.variants?.length ?? 0;
       }, tabId);
       expect(variants).toBe(3);
+
+      // Click Download -> UI shows Queued
+      const downloadBtn = popup.locator('button:has-text("Download")').first();
+      await downloadBtn.click();
+      await expect(popup.locator('text=Queued')).toBeVisible({ timeout: 5000 });
     });
   });
 
