@@ -2,9 +2,9 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: B (v2 plan) complete for requested B1/B4/B5 slice; Phase F planned, not implemented
-- Current task: wait for e2e-final6 result, then commit stabilization/doc updates; do not start Phase C
-- Last green commit: 1a3b9fd
+- Phase: B complete (manifest flake fixed). Phase F planned, not implemented. Do not start Phase C.
+- Current task: B done; awaiting user confirmation before Phase F.
+- Last green commit: 094c498
 - Branch: main
 - B4 complete: classifier prefers pathname/filename/content-disposition extension before MIME; plain `text/html` no longer classified as downloadable document noise; background uses `onHeadersReceived` decisioning with tracked ext/MIME/non-other guard, min-size only for `video/audio/archive` and only when size is known (alist/dom/crawl exempt), and scan fallback via `scripting.executeScript`.
 - B1 complete: per-tab serialized upsert/clear/reclassify queue in `shared/storage.ts`, all upserts awaited in background paths, per-tab resources moved to `storage.session` with legacy local migration; `GET_RESOURCES` now waits for tab queue before reclassifying. **B1 status: done.**
@@ -30,6 +30,7 @@ Next action: B1 serialize `upsertResource` per tab through one promise queue in 
 | 2026-12-01 | B1 per-tab queue + session storage | fecb7cb | typecheck clean; vitest 118/118; build:chrome clean |
 | 2026-12-01 | B5 alist-spa + main-world hooks | a12da15 | alist-spa spec passed isolated; typecheck clean; vitest 118/118; build:chrome clean |
 | 2026-12-01 | Phase F plan append | 1a3b9fd | PLAN.md updated to `B -> F -> C -> D -> E`; no Phase F implementation |
+| 2026-12-01 | Manifest flake root-cause fix | 094c498 | Removed in-memory `pendingRequests` gate; `onHeadersReceived` decides from details alone; added `performance.getEntriesByType` recovery in scan path; exempted manifests from min-size filter; 5x full e2e 9 passed each; typecheck clean; vitest 121/121; build clean |
 
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.
