@@ -138,6 +138,33 @@ test.describe('Fixture page detection via popup', () => {
     });
   });
 
+  test('stream page: master playlist becomes one stream item with 3 variants, no .ts', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/stream`);
+      await page.waitForTimeout(1000);
+
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toHaveLength(1);
+
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      expect(urls.some(u => u.includes('master.m3u8'))).toBe(true);
+      expect(urls.some(u => u.endsWith('.ts'))).toBe(false);
+
+      const sw = extension.context.serviceWorkers().find(w => w.url().startsWith('chrome-extension://'))!;
+      const variants = await sw.evaluate(async (tid) => {
+        const key = `maxdm:resources:${tid}`;
+        const session = await (globalThis as any).chrome.storage.session.get(key);
+        const list = (session?.[key] || []) as Array<{ variants?: unknown[] }>;
+        return list[0]?.variants?.length ?? 0;
+      }, tabId);
+      expect(variants).toBe(3);
+    });
+  });
+
   test('Alist SPA page: detects files from API path+name with no href/data-url in DOM', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/alist-spa`);

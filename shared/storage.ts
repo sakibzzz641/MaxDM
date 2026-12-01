@@ -92,7 +92,10 @@ async function reclassifyResourcesForTabInternal(tabId: number): Promise<Resourc
       tabId: resource.tabId,
       detectedAt: resource.detectedAt || Date.now(),
     };
-    return classifyResource(candidate);
+    const r = classifyResource(candidate);
+    if (resource.variants) r.variants = resource.variants;
+    if (resource.duration) r.duration = resource.duration;
+    return r;
   }).filter(r => !(r.category === 'other' && (r.mime || '').split(';', 1)[0].trim().toLowerCase() === 'text/html'));
 
   await storage.set({ [key]: reclassified });

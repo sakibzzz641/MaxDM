@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { upsertResource, reclassifyResourcesForTab, getSettings, waitForTabQueue } from '../shared/storage';
 import { classifyResource, parseContentDisposition } from '../shared/classifier';
 import { isHttpUrl } from '../shared/utils';
+import { parsePlaylist } from '../shared/hls';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import type { ResourceCandidate } from '../shared/types';
 
@@ -152,6 +153,8 @@ async function injectContentScript(tabId: number): Promise<void> {
   });
 }
 
+const pendingBuilds = new Map<number, Promise<void>>();
+
 export default defineBackground(() => {
   const webRequest = (browser as any).webRequest;
   if (webRequest) {
@@ -172,6 +175,8 @@ export default defineBackground(() => {
 
         void (async () => {
           try {
+            // Hide raw .ts/.m4s segment requests.
+            if (/\.(ts|m4s)(?:[?#]|$)/i.test(details.url)) return;
             const mime = normalizeMime(headers['content-type']);
             const contentLength = headers['content-length'];
             const size = contentLength ? parseInt(contentLength, 10) : undefined;
@@ -197,6 +202,7 @@ export default defineBackground(() => {
             const minSizeBytes = await getMinSizeBytes();
             if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, candidate.source, resource.url)) return;
             await upsertResource(resource);
+
           } catch (err) {
             console.error('[MaxDM] Failed to process webRequest resource:', err);
           }
@@ -275,6 +281,49 @@ export default defineBackground(() => {
                 await upsertResource(resource);
               } catch (err) {
                 console.error('[MaxDM] Failed to process scan result:', err);
+              }
+            }
+            const manifestUrls = [...new Set(candidates.map((c) => c.url).filter((u) => /\.(m3u8|mpd)(?:[?#]|$)/i.test(u)))];
+            for (const murl of manifestUrls) {
+              try {
+                const origin = (function () { try { return new URL(murl).origin; } catch { return ''; } })();
+                const fetchOpts: any = { headers: {} };
+                if (origin) fetchOpts.headers['Origin'] = origin;
+                const res = await fetch(murl, fetchOpts);
+                const text = await res.text();
+                const pl = parsePlaylist(text, murl);
+                if (pl.type === 'master') {
+                  const variants = [];
+                  let totalDur = 0;
+                  for (const v of pl.data.variants) {
+                    let dur = 0;
+                    try {
+                      const vr = await fetch(v.uri, fetchOpts);
+                      const vtext = await vr.text();
+                      const vpl = parsePlaylist(vtext, v.uri);
+                      if (vpl.type === 'media') dur = vpl.data.totalDuration;
+                    } catch { }
+                    variants.push({ resolution: v.resolution, bandwidth: v.bandwidth, estimatedSize: dur > 0 ? Math.round((v.bandwidth * dur) / 8) : undefined, playlistUrl: v.uri });
+                    if (dur > totalDur) totalDur = dur;
+                  }
+                  const streamResource = {
+                    id: 'stream:' + murl,
+                    url: murl,
+                    filename: (murl.split('/').pop() || 'stream').split('?')[0],
+                    category: 'video' as any,
+                    mime: 'application/vnd.apple.mpegurl',
+                    size: undefined,
+                    duration: totalDur || undefined,
+                    variants,
+                    source: 'webRequest' as any,
+                    tabId,
+                    dedupeKey: 'stream:' + murl,
+                    detectedAt: Date.now(),
+                  };
+                  await upsertResource(streamResource);
+                }
+              } catch (err) {
+                console.error('[MaxDM] Failed to build stream:', err);
               }
             }
             sendResponse({ ok: true, count: candidates.length });

@@ -30,6 +30,7 @@ export interface Resource {
   size?: number;
   duration?: number;
   resolution?: string;
+  variants?: Array<{ resolution?: string; bandwidth: number; estimatedSize?: number; playlistUrl: string }>;
   headers?: Record<string, string>;
   source: ResourceCandidate['source'];
   tabId: number;

@@ -168,6 +168,61 @@ export function createFixtureServer() {
       return send(response, 200, '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10,\\nseg.ts\\n#EXT-X-ENDLIST\\n', 'image/jpeg');
     }
 
+    if (url.pathname === '/stream') {
+      return send(response, 200, html(`<script>
+        const r = new XMLHttpRequest();
+        r.open('GET', '/stream/master.m3u8');
+        r.send();
+      </script>`));
+    }
+
+    if (url.pathname === '/stream/master.m3u8') {
+      const host = request.headers.host;
+      const base = `http://${host}`;
+      const master = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,NAME="360p"
+${base}/stream/v1.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1600000,RESOLUTION=1280x720,NAME="720p"
+${base}/stream/v2.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=3200000,RESOLUTION=1920x1080,NAME="1080p"
+${base}/stream/v3.m3u8
+`;
+      return send(response, 200, master, 'image/jpeg');
+    }
+
+    if (url.pathname === '/stream/v1.m3u8' || url.pathname === '/stream/v2.m3u8' || url.pathname === '/stream/v3.m3u8') {
+      const host = request.headers.host;
+      const base = `http://${host}`;
+      const segs = Array.from({ length: 5 }, (_, i) => `#EXTINF:4.0,\\n${base}/stream/seg.ts?n=${i}\\n`).join('');
+      const pl = `#EXTM3U
+#EXT-X-TARGETDURATION:4
+#EXT-X-MEDIA-SEQUENCE:0
+${segs}#EXT-X-ENDLIST
+`;
+      return send(response, 200, pl, 'image/jpeg');
+    }
+
+    if (url.pathname === '/stream/seg.ts') {
+      return send(response, 200, 'segment bytes', 'video/mp2t');
+    }
+
+    if (url.pathname === '/stream/enc.m3u8') {
+      const host = request.headers.host;
+      const base = `http://${host}`;
+      const pl = `#EXTM3U
+#EXT-X-TARGETDURATION:4
+#EXT-X-KEY:METHOD=AES-128,URI="${base}/stream/key.bin",IV=0x00000000000000000000000000000001
+#EXTINF:4.0,
+${base}/stream/encseg.ts
+#EXT-X-ENDLIST
+`;
+      return send(response, 200, pl, 'image/jpeg');
+    }
+
+    if (url.pathname === '/stream/key.bin') {
+      return send(response, 200, 'keybytes', 'application/octet-stream');
+    }
+
     if (url.pathname.startsWith('/files/')) {
       return send(response, 200, `fixture file: ${url.pathname.slice('/files/'.length)}`, 'application/octet-stream');
     }

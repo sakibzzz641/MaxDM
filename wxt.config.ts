@@ -8,7 +8,7 @@ export default defineConfig({
     default_locale: 'en',
     action: {},
     icons: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
-    permissions: ['downloads', 'activeTab', 'scripting', 'storage', 'alarms', 'tabs', 'webRequest'],
+    permissions: ['downloads', 'activeTab', 'scripting', 'storage', 'alarms', 'tabs', 'webRequest', 'declarativeNetRequest'],
     host_permissions: ['<all_urls>'],
   },
   modules: ['@wxt-dev/unocss'],
