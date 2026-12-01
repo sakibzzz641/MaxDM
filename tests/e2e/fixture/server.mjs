@@ -53,6 +53,18 @@ export function createFixtureServer() {
       } catch {
         return send(response, 400, JSON.stringify({ error: 'Invalid JSON' }), 'application/json; charset=utf-8');
       }
+      const req = JSON.parse(body || '{}');
+      const dir = typeof req.path === 'string' ? req.path : '/';
+      if (dir === '/Movies') {
+        return send(response, 200, JSON.stringify({
+          data: {
+            content: [
+              { name: 'video.mkv', size: 2048, is_dir: false },
+              { name: 'notes.pdf', size: 512, is_dir: false },
+            ],
+          },
+        }), 'application/json; charset=utf-8');
+      }
       return send(response, 200, JSON.stringify({
         data: {
           content: [
@@ -108,6 +120,29 @@ export function createFixtureServer() {
             });
             document.body.appendChild(container);
           }
+        });
+      </script>`));
+    }
+
+    if (url.pathname === '/alist-spa') {
+      return send(response, 200, html(`<div id="app"></div><script>
+        fetch('/api/fs/list', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: '/Movies', page: 1, per_page: 20 })
+        }).then(r => r.json()).then(data => {
+          const app = document.getElementById('app');
+          const table = document.createElement('table');
+          (data.data?.content || []).forEach(file => {
+            if (file.is_dir) return;
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.textContent = file.name;
+            tr.appendChild(td);
+            tr.addEventListener('click', () => { window.__lastClick = file.name; });
+            table.appendChild(tr);
+          });
+          app.appendChild(table);
         });
       </script>`));
     }

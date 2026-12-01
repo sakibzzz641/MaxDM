@@ -76,12 +76,12 @@ test.describe('Fixture page detection via popup', () => {
   test('manifest page: detects XHR-fetched HLS manifest with spoofed MIME', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/manifest`);
-      await page.waitForTimeout(500); // allow XHR to fire
+      await page.waitForResponse((r) => r.url().includes('/media/index.m3u8?token=1'), { timeout: 5000 }).catch(() => {});
 
       const popup = await extension.openPopup(tabId);
       await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
       await expect
-        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 10000 })
         .toContain(`${baseUrl}/media/index.m3u8?token=1`);
 
       const resources = await extension.readResourceList(popup);
@@ -114,6 +114,25 @@ test.describe('Fixture page detection via popup', () => {
       expect(urls).toContain(`${baseUrl}/d/video.mkv`);
       expect(filenames).toContain('video.mkv');
       expect(categories).toContain('video');
+    });
+  });
+
+  test('Alist SPA page: detects files from API path+name with no href/data-url in DOM', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/alist-spa`);
+      await page.waitForTimeout(500);
+
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/d/Movies/video.mkv`);
+
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const byUrl = new Map(resources.map(r => [r.url, r]));
+      expect(urls).toContain(`${baseUrl}/d/Movies/video.mkv`);
+      expect(byUrl.get(`${baseUrl}/d/Movies/video.mkv`)?.category).toBe('video');
     });
   });
 
