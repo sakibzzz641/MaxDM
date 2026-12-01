@@ -174,4 +174,28 @@ describe('Content-Script Sniffer', () => {
       expect(candidate?.size).toBe(5000000);
     });
   });
+
+  describe('scanPerformance', () => {
+    it('returns tracked media resources from performance entries', () => {
+      const original = (globalThis.performance as any).getEntriesByType;
+      (globalThis.performance as any).getEntriesByType = vi.fn((type: string) => {
+        if (type !== 'resource') return [];
+        return [
+          { name: 'https://example.com/media/index.m3u8?token=1', initiatorType: 'xmlhttprequest', transferSize: 0, encodedBodySize: 0 },
+          { name: 'https://example.com/app.js', initiatorType: 'script', transferSize: 1000, encodedBodySize: 1000 },
+          { name: 'https://example.com/video.mp4', initiatorType: 'fetch', transferSize: 5000000, encodedBodySize: 5000000 },
+        ];
+      });
+      try {
+        const sniffer = createSniffer(1, mockSettings, mockBroadcast);
+        const candidates = sniffer.scanPerformance();
+        expect(candidates.some(c => c.url.includes('index.m3u8?token=1'))).toBe(true);
+        expect(candidates.some(c => c.url.includes('video.mp4'))).toBe(true);
+        expect(candidates.some(c => c.url.endsWith('app.js'))).toBe(false);
+        expect(candidates.find(c => c.url.includes('index.m3u8'))?.source).toBe('performance');
+      } finally {
+        (globalThis.performance as any).getEntriesByType = original;
+      }
+    });
+  });
 });

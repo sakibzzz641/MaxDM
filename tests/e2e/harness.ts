@@ -64,6 +64,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
       throw new Error(`Unable to derive extension ID from service worker URL: ${serviceWorker.url()}`);
     }
 
+
     return {
       context,
       extensionId,

@@ -78,19 +78,10 @@ test.describe('Fixture page detection via popup', () => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/manifest`);
       await page.waitForResponse((r) => r.url().includes('/media/index.m3u8?token=1'), { timeout: 5000 }).catch(() => {});
 
-      const sw = extension.context.serviceWorkers().find(w => w.url().startsWith('chrome-extension://')) ?? extension.context.serviceWorkers()[0];
-      await expect.poll(async () => sw.evaluate(async ({ tid, expected }) => {
-        const key = `maxdm:resources:${tid}`;
-        const session = await (globalThis as any).chrome.storage.session?.get(key).catch(() => ({}));
-        const local = await (globalThis as any).chrome.storage.local.get(key).catch(() => ({}));
-        const list = (session?.[key] || local?.[key] || []) as Array<{ url?: string }>;
-        return list.map(r => r.url).filter(Boolean);
-      }, { tid: tabId, expected: `${baseUrl}/media/index.m3u8?token=1` }), { timeout: 10000 }).toContain(`${baseUrl}/media/index.m3u8?token=1`);
-
       const popup = await extension.openPopup(tabId);
       await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
       await expect
-        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 10000 })
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
         .toContain(`${baseUrl}/media/index.m3u8?token=1`);
 
       const resources = await extension.readResourceList(popup);

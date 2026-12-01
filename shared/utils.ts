@@ -34,3 +34,13 @@ export function formatBytes(bytes: number): string {
   const value = bytes / Math.pow(1024, i);
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[i]}`;
 }
+
+export function isHttpUrl(url: string): boolean {
+  if (typeof url !== 'string' || !url) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

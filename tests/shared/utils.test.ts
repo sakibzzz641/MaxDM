@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeUrl, stripTrackingParams, dedupeKey, formatBytes } from 'shared/utils';
+import { normalizeUrl, stripTrackingParams, dedupeKey, formatBytes, isHttpUrl } from 'shared/utils';
 
 describe('Pure Utilities', () => {
   describe('normalizeUrl', () => {
@@ -75,6 +75,21 @@ describe('Pure Utilities', () => {
     it('formats large bytes correctly', () => {
       // 1200000000 bytes = 1.117 GB approximately, rounds to 1.1 GB with our formatting
       expect(formatBytes(1200000000)).toBe('1.1 GB');
+    });
+  });
+
+  describe('isHttpUrl', () => {
+    it('accepts http and https URLs', () => {
+      expect(isHttpUrl('https://example.com/a.mp4')).toBe(true);
+      expect(isHttpUrl('http://example.com/a.mp4')).toBe(true);
+    });
+
+    it('rejects invalid or non-http URLs', () => {
+      expect(isHttpUrl('')).toBe(false);
+      expect(isHttpUrl('not-a-url')).toBe(false);
+      expect(isHttpUrl('chrome-extension://abc/page')).toBe(false);
+      expect(isHttpUrl('javascript:alert(1)')).toBe(false);
+      expect(isHttpUrl('data:text/plain,hi')).toBe(false);
     });
   });
 });

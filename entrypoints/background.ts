@@ -2,6 +2,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import { upsertResource, reclassifyResourcesForTab, getSettings, waitForTabQueue } from '../shared/storage';
 import { classifyResource, parseContentDisposition } from '../shared/classifier';
+import { isHttpUrl } from '../shared/utils';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import type { ResourceCandidate } from '../shared/types';
 
@@ -124,9 +125,10 @@ async function getMinSizeBytes(): Promise<number> {
   }
 }
 
-function shouldKeepByMinSize(category: string, size: number | undefined, minSizeBytes: number, source?: string): boolean {
+function shouldKeepByMinSize(category: string, size: number | undefined, minSizeBytes: number, source?: string, url?: string): boolean {
   if (!MIN_SIZE_CATEGORIES.has(category)) return true;
   if (source === 'alist-api' || source === 'dom' || source === 'crawl') return true;
+  if (url && /\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) return true;
   if (typeof size !== 'number' || !Number.isFinite(size)) return true;
   return size >= minSizeBytes;
 }
@@ -148,20 +150,9 @@ async function injectContentScript(tabId: number): Promise<void> {
 
 export default defineBackground(() => {
   const webRequest = (browser as any).webRequest;
-  const pendingRequests = new Set<string>();
   if (webRequest) {
-    webRequest.onBeforeRequest.addListener(
-      (details: WebRequestDetails) => {
-        if (details.type === 'main_frame' || details.type === 'sub_frame') return;
-        if (isIgnorableUrl(details.url)) return;
-        pendingRequests.add(details.requestId);
-      },
-      { urls: ['<all_urls>'] } as WebRequestFilter
-    );
-
     webRequest.onHeadersReceived.addListener(
       (details: WebRequestHeadersDetails) => {
-        const wasPending = pendingRequests.delete(details.requestId);
         if (details.type === 'main_frame' || details.type === 'sub_frame') return;
         if (typeof details.tabId !== 'number' || details.tabId < 0) return;
 
@@ -173,7 +164,7 @@ export default defineBackground(() => {
         }
 
         const considered = shouldConsiderResponse(details.url, headers);
-        if (!wasPending && !considered) return;
+        if (!considered) return;
 
         void (async () => {
           try {
@@ -194,7 +185,7 @@ export default defineBackground(() => {
             const tracked = hasTrackedExtension(details.url, headers) || hasTrackedMime(mime) || resource.category !== 'other';
             if (!tracked) return;
             const minSizeBytes = await getMinSizeBytes();
-            if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, candidate.source)) return;
+            if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, candidate.source, resource.url)) return;
             await upsertResource(resource);
           } catch (err) {
             console.error('[MaxDM] Failed to process webRequest resource:', err);
@@ -205,14 +196,7 @@ export default defineBackground(() => {
       ['responseHeaders'] as WebRequestExtraInfo[]
     );
 
-    webRequest.onCompleted.addListener(
-      (details: WebRequestDetails) => { pendingRequests.delete(details.requestId); },
-      { urls: ['<all_urls>'] } as WebRequestFilter
-    );
-    webRequest.onErrorOccurred.addListener(
-      (details: WebRequestDetails) => { pendingRequests.delete(details.requestId); },
-      { urls: ['<all_urls>'] } as WebRequestFilter
-    );
+
   }
 
   try {
@@ -226,27 +210,58 @@ export default defineBackground(() => {
 
         void (async () => {
           try {
-            let response: any;
+            const candidates: any[] = [];
             try {
-              response = await browser.tabs.sendMessage(tabId, { type: 'sniffer:scan' });
+              const response: any = await browser.tabs.sendMessage(tabId, { type: 'sniffer:scan' });
+              if (Array.isArray(response?.payload)) candidates.push(...response.payload);
             } catch {
               try {
                 await injectContentScript(tabId);
-                response = await browser.tabs.sendMessage(tabId, { type: 'sniffer:scan' });
+                const response: any = await browser.tabs.sendMessage(tabId, { type: 'sniffer:scan' });
+                if (Array.isArray(response?.payload)) candidates.push(...response.payload);
               } catch (err) {
                 console.warn('[MaxDM] Content script unavailable for scan:', err);
-                sendResponse({ ok: false, payload: [] });
-                return;
               }
             }
 
-            const candidates = Array.isArray(response?.payload) ? response.payload : [];
+            // Startup-race recovery: read performance entries directly from page.
+            let perfCount = 0;
+            try {
+              const scripting = (browser as any).scripting;
+              if (scripting?.executeScript) {
+                const results = await scripting.executeScript({
+                  target: { tabId, allFrames: true },
+                  func: () => {
+                    const exts = ['.m3u8','.mpd','.mp4','.mkv','.webm','.mov','.avi','.ts','.flv','.f4v','.mpeg','.mpg','.3gp','.3g2','.mp3','.m4a','.aac','.ogg','.wav','.flac','.opus','.wma','.mka','.srt','.vtt','.ass','.ssa','.sub','.sbv','.pdf','.doc','.docx','.txt','.rtf','.xls','.xlsx','.ppt','.pptx','.md','.csv','.zip','.rar','.7z','.tar','.gz','.bz2','.xz','.iso','.tgz','.exe','.apk','.msi','.dmg','.deb','.rpm','.appimage','.pkg','.torrent'];
+                    const out: Array<{ url: string; type?: string; size?: number; source: string; detectedAt: number }> = [];
+                    const seen = new Set<string>();
+                    const entries = (globalThis.performance?.getEntriesByType?.('resource') || []) as any[];
+                    for (const e of entries) {
+                      const name = e?.name;
+                      if (typeof name !== 'string' || !name || seen.has(name)) continue;
+                      seen.add(name);
+                      if (name.startsWith('data:') || name.startsWith('blob:')) continue;
+                      let p = '';
+                      try { p = new URL(name).pathname.toLowerCase(); } catch { continue; }
+                      if (!exts.some(ext => p.includes(ext))) continue;
+                      out.push({ url: name, type: e.initiatorType, size: e.transferSize || e.encodedBodySize || undefined, source: 'performance', detectedAt: Date.now() });
+                    }
+                    return out;
+                  },
+                });
+                for (const r of Array.isArray(results) ? results : []) {
+                  if (Array.isArray(r?.result)) { perfCount += r.result.length; candidates.push(...r.result); }
+                }
+              }
+            } catch (err) {
+              console.warn('[MaxDM] Performance scan fallback failed:', err);
+            }
             const minSizeBytes = await getMinSizeBytes();
             for (const candidate of candidates) {
               try {
                 const resource = classifyResource({ ...candidate, tabId });
                 if (isNonDownloadableNoise(resource.category, resource.mime)) continue;
-                if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, resource.source)) continue;
+                if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, resource.source, resource.url)) continue;
                 await upsertResource(resource);
               } catch (err) {
                 console.error('[MaxDM] Failed to process scan result:', err);
@@ -285,13 +300,14 @@ export default defineBackground(() => {
           try {
             const candidate = { ...message.payload, tabId: sender.tab?.id ?? message.payload.tabId };
             if (typeof candidate.tabId !== 'number' || candidate.tabId < 0) return;
+            if (typeof candidate.url !== 'string' || !isHttpUrl(candidate.url)) return;
             const resource = classifyResource(candidate);
             const minSizeBytes = await getMinSizeBytes();
             if (isNonDownloadableNoise(resource.category, resource.mime)) return;
-            if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, candidate.source)) return;
+            if (!shouldKeepByMinSize(resource.category, resource.size, minSizeBytes, candidate.source, resource.url)) return;
             await upsertResource(resource);
           } catch (err) {
-            console.error('[MaxDM] Failed to process detected resource:', err);
+            console.error('[MaxDM] Failed to process detected resource:', err, message?.payload?.url);
           }
         })();
         sendResponse({ ok: true });

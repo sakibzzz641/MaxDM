@@ -43,7 +43,7 @@ export default defineContentScript({
       browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.type === 'sniffer:scan') {
           try {
-            const candidates = sniffer.scanDOM();
+            const candidates = [...sniffer.scanPerformance(), ...sniffer.scanDOM()];
             sendResponse({ ok: true, payload: candidates });
           } catch (err) {
             console.error('[MaxDM] Scan failed:', err);

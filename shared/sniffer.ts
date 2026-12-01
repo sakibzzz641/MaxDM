@@ -5,6 +5,7 @@ export interface Sniffer {
   start(): void;
   stop(): void;
   scanDOM(): ResourceCandidate[];
+  scanPerformance(): ResourceCandidate[];
   handlePerformanceEntry(entry: PerformanceResourceTiming): ResourceCandidate | undefined;
   handleFetchResponse(url: string, headers: Record<string, string>, size?: number): ResourceCandidate | undefined;
 }
@@ -16,6 +17,7 @@ export function createSniffer(
 ): Sniffer {
   let isActive = false;
   let mutationObserver: MutationObserver | null = null;
+  let performanceObserver: PerformanceObserver | null = null;
   let scanDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   // All tracked media extensions for DOM scanning
@@ -152,6 +154,41 @@ export function createSniffer(
     return candidate;
   };
 
+  const isTrackedMediaUrl = (url: string): boolean => {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const path = u.pathname.toLowerCase();
+      return MEDIA_EXTENSIONS.some(ext => path.includes(ext));
+    } catch {
+      return false;
+    }
+  };
+
+  const scanPerformance = (): ResourceCandidate[] => {
+    if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return [];
+    const entries = performance.getEntriesByType('resource') as Array<PerformanceResourceTiming | { name?: string; initiatorType?: string; transferSize?: number; encodedBodySize?: number }>;
+    const candidates: ResourceCandidate[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      const name = (entry as any)?.name;
+      if (typeof name !== 'string' || !name || seen.has(name)) continue;
+      seen.add(name);
+      if (name.startsWith('data:') || name.startsWith('blob:')) continue;
+      if (!isTrackedMediaUrl(name)) continue;
+      const candidate: ResourceCandidate = {
+        url: name,
+        type: (entry as any).initiatorType,
+        size: (entry as any).transferSize || (entry as any).encodedBodySize || undefined,
+        source: 'performance',
+        tabId,
+        detectedAt: Date.now(),
+      };
+      if (shouldEmit(candidate)) candidates.push(candidate);
+    }
+    return candidates;
+  };
+
   const scanDOM = (): ResourceCandidate[] => {
     const candidates: ResourceCandidate[] = [];
 
@@ -268,17 +305,44 @@ export function createSniffer(
         });
       }
 
-      // Network interception is handled by the MAIN-world content script at document_start.
+      // Recover requests made before extension/service worker was ready.
+      // PerformanceObserver is buffered; scanPerformance() also provides a direct snapshot on popup scan.
+      if (typeof PerformanceObserver !== 'undefined') {
+        try {
+          const perfObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              const name = (entry as any)?.name;
+              if (typeof name !== 'string' || !isTrackedMediaUrl(name)) continue;
+              const candidate: ResourceCandidate = {
+                url: name,
+                type: (entry as any).initiatorType,
+                size: (entry as any).transferSize || (entry as any).encodedBodySize || undefined,
+                source: 'performance',
+                tabId,
+                detectedAt: Date.now(),
+              };
+              emitIfValid(candidate);
+            }
+          });
+          perfObserver.observe({ type: 'resource', buffered: true } as any);
+          performanceObserver = perfObserver;
+        } catch { /* ignore */ }
+      }
+      scanPerformance().forEach(emitIfValid);
     },
 
     stop() {
       if (!isActive) return;
       isActive = false;
 
-      // Cleanup MutationObserver
+      // Cleanup observers
       if (mutationObserver) {
         mutationObserver.disconnect();
         mutationObserver = null;
+      }
+      if (performanceObserver) {
+        try { performanceObserver.disconnect(); } catch { /* ignore */ }
+        performanceObserver = null;
       }
       if (scanDebounceTimer) {
         clearTimeout(scanDebounceTimer);
@@ -287,7 +351,7 @@ export function createSniffer(
     },
 
     scanDOM,
-
+    scanPerformance,
     handlePerformanceEntry,
     handleFetchResponse,
   };
