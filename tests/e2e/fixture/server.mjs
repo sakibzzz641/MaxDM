@@ -87,6 +87,31 @@ export function createFixtureServer() {
       return send(response, 200, html('<a href="/referer-required">Protected download</a>'));
     }
 
+    if (url.pathname === '/alist') {
+      return send(response, 200, html(`<script>
+        // Simulate Alist page that fetches files from API
+        fetch('/api/fs/list', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: '/', page: 1, per_page: 20 })
+        }).then(r => r.json()).then(data => {
+          if (data.data?.content) {
+            const container = document.createElement('div');
+            data.data.content.forEach(file => {
+              if (!file.is_dir) {
+                const link = document.createElement('a');
+                link.href = '/d/' + file.name;
+                link.textContent = file.name;
+                container.appendChild(link);
+                container.appendChild(document.createElement('br'));
+              }
+            });
+            document.body.appendChild(container);
+          }
+        });
+      </script>`));
+    }
+
     if (url.pathname.startsWith('/files/')) {
       return send(response, 200, `fixture file: ${url.pathname.slice('/files/'.length)}`, 'application/octet-stream');
     }

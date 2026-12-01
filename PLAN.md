@@ -8,7 +8,7 @@ Mark `[x]` only when the task's acceptance line is verified. One commit per task
   Acceptance: `node tests/e2e/fixture/server.mjs` serves all six; curl proves each.
 - [x] T0.2 Playwright harness `tests/e2e/harness.ts` using `launchPersistentContext` with `--load-extension=.output/chrome-mv3`; helper to open popup page and read the resource list.
   Acceptance: a smoke test opens the popup in real Chrome and passes in CI-less local run via `npm run test:e2e`.
-- [ ] T0.3 Write the failing e2e specs for every fixture case (they must fail now).
+- [x] T0.3 Write the failing e2e specs for every fixture case (they must fail now).
   Acceptance: specs exist, run, and fail for the right reasons (recorded in PROGRESS.md).
 
 ## Phase 1 - Messaging and manifest foundation

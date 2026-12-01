@@ -7,11 +7,19 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const extensionPath = path.join(projectRoot, '.output', 'chrome-mv3');
 
+export interface ResourceInfo {
+  filename: string;
+  url: string;
+  category: string;
+  size?: string;
+  mime?: string;
+}
+
 export interface ExtensionHarness {
   context: BrowserContext;
   extensionId: string;
   openPopup(): Promise<Page>;
-  readResourceList(page: Page): Promise<string[]>;
+  readResourceList(page: Page): Promise<ResourceInfo[]>;
   close(): Promise<void>;
 }
 
@@ -21,8 +29,10 @@ export async function launchExtension(): Promise<ExtensionHarness> {
 
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
-      headless: false,
+      headless: process.env.HEADLESS !== 'false',
       args: [
+        `--no-first-run`,
+        `--no-default-browser-check`,
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
       ],
@@ -33,7 +43,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
   }
 
   try {
-    const serviceWorker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const serviceWorker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 20_000 });
     const extensionId = new URL(serviceWorker.url()).host;
     if (!extensionId) throw new Error(`Unable to get extension ID from service worker URL: ${serviceWorker.url()}`);
 
@@ -46,12 +56,25 @@ export async function launchExtension(): Promise<ExtensionHarness> {
         return page;
       },
       async readResourceList(page) {
-        await page.locator('.resource-list').waitFor({ state: 'visible' });
-        return page.locator('.resource-list .resource-item').allTextContents();
+        // Wait for the resource list to be visible and not in loading state
+        await page.locator('.resource-list:not(.loading)').waitFor({ state: 'visible', timeout: 10_000 });
+        // Extract structured data from each resource item
+        return page.locator('.resource-list .resource-item').evaluateAll(items =>
+          items.map(item => ({
+            filename: item.querySelector('.resource-name')?.textContent?.trim() || '',
+            url: item.querySelector('.resource-name')?.getAttribute('title') || item.querySelector('a')?.href || '',
+            category: item.querySelector('.resource-type')?.textContent?.trim() || '',
+            size: item.querySelector('.resource-size')?.textContent?.trim() || '',
+            mime: item.querySelector('.resource-mime')?.textContent?.trim() || '',
+          }))
+        );
       },
       async close() {
-        await context.close();
-        await rm(userDataDir, { recursive: true, force: true });
+        try {
+          await context.close();
+        } finally {
+          await rm(userDataDir, { recursive: true, force: true });
+        }
       },
     };
   } catch (error) {

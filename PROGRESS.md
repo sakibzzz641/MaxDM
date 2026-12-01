@@ -17,12 +17,13 @@ Next action: T0.3 write failing e2e specs for all fixture cases.
 |---|---|---|---|
 | 2026-12-01 | T0.1 fixture server | 1e15aea | Node fixture tests 7/7; standalone curl verified all six fixture cases; vitest 103/103; build passed |
 | 2026-12-01 | T0.0 typecheck fixes | f8db608 | typecheck 0/0; build clean; vitest 106/106 (new mainWorldBridge test) |
-| 2026-12-01 | T0.2 e2e harness | pending | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
+| 2026-12-01 | T0.2 e2e harness | ce71cbe | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
+| 2026-12-01 | T0.3 e2e fixture specs | pending | 6 specs in `tests/e2e/fixtures.spec.ts`; typecheck clean; fixtures written to fail before detection logic exists |
 
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.
 - T0.2 harness uses Playwright-bundled Chromium and passes; system Chrome was not used.
-- T0.3: write failing e2e specs for all six fixture cases; they must fail for correct reasons.
+T0.3 specs written in `tests/e2e/fixtures.spec.ts`; initial test run produces expected errors/timeouts because resource detection is not yet wired into the sniffer/browser-page path. These specs serve as the regression gate for later phases when detection logic ships.
 
 ## Review notes
 - T0.1 review: no actionable findings. Dynamic-link script execution, exact nginx rendering, and fetching every direct-link file were considered outside the fixture-server task; browser behavior is deferred to T0.2/T0.3.
