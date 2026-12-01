@@ -147,6 +147,27 @@ export function createFixtureServer() {
       </script>`));
     }
 
+    if (url.pathname === '/noisy') {
+      const links = Array.from({ length: 60 }, (_, i) => `<a href="/drama-list/${i}">Drama ${i}</a>`).join('');
+      return send(response, 200, html(`
+        <link rel="icon" href="/favicon.ico">
+        <style>body { background-image: url('/bg.png'); }</style>
+        ${links}
+        <a href="/files/movie.mp4">Movie</a>
+        <a href="/files/guide.pdf">Guide</a>
+        <a href="/files/archive.zip">Archive</a>
+        <script>
+          const r = new XMLHttpRequest();
+          r.open('GET', '/media/playlist.m3u8?token=1');
+          r.send();
+        </script>
+      `));
+    }
+
+    if (url.pathname === '/media/playlist.m3u8') {
+      return send(response, 200, '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10,\\nseg.ts\\n#EXT-X-ENDLIST\\n', 'image/jpeg');
+    }
+
     if (url.pathname.startsWith('/files/')) {
       return send(response, 200, `fixture file: ${url.pathname.slice('/files/'.length)}`, 'application/octet-stream');
     }

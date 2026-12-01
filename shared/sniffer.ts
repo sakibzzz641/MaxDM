@@ -231,21 +231,8 @@ export function createSniffer(
       } else if (textHasExt && visibleText) {
         // Extensionless SPA/Alist route with visible filename
         candidates.push({ url: resolved, filename: visibleText, source: 'dom', tabId, detectedAt: Date.now() });
-      } else {
-        // Extensionless direct-download endpoints (no page extension, no trailing slash).
-        try {
-          const u = new URL(resolved);
-          if (u.origin === window.location.origin) {
-            const path = u.pathname;
-            const last = path.split('/').pop() || '';
-            const hasExt = /\.[a-z0-9]{1,8}$/i.test(last);
-            const pageLike = /\.(html?|php|asp|aspx|jsp|cgi)$/i.test(last);
-            if (!hasExt && !pageLike && !path.endsWith('/') && last.length > 0) {
-              candidates.push({ url: resolved, source: 'dom', tabId, detectedAt: Date.now() });
-            }
-          }
-        } catch { /* ignore */ }
       }
+      // Plain navigation anchors and anything that would classify as 'other' are dropped.
     });
 
     // source elements (outside video/audio)

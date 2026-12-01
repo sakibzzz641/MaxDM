@@ -59,7 +59,7 @@ const TRACKED_MIME_EXACT = new Set([
   'application/x-executable',
 ]);
 
-const MIN_SIZE_CATEGORIES = new Set(['video', 'audio', 'compressed']);
+const MIN_SIZE_CATEGORIES = new Set(['video', 'audio', 'compressed', 'image']);
 
 function getPathname(url: string): string {
   try {
@@ -129,7 +129,11 @@ function shouldKeepByMinSize(category: string, size: number | undefined, minSize
   if (!MIN_SIZE_CATEGORIES.has(category)) return true;
   if (source === 'alist-api' || source === 'dom' || source === 'crawl') return true;
   if (url && /\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) return true;
-  if (typeof size !== 'number' || !Number.isFinite(size)) return true;
+  if (url && /favicon/i.test(url)) return false;
+  if (typeof size !== 'number' || !Number.isFinite(size)) {
+    if (category === 'image' && source === 'webRequest') return false;
+    return true;
+  }
   return size >= minSizeBytes;
 }
 
@@ -182,6 +186,12 @@ export default defineBackground(() => {
             };
             const resource = classifyResource(candidate);
             if (isNonDownloadableNoise(resource.category, resource.mime)) return;
+            // webRequest hits classified 'other' are kept only for octet-stream or attachment CD.
+            if (resource.category === 'other') {
+              const cd = headers['content-disposition'] || '';
+              const isAttachment = /attachment/i.test(cd);
+              if (mime !== 'application/octet-stream' && !isAttachment) return;
+            }
             const tracked = hasTrackedExtension(details.url, headers) || hasTrackedMime(mime) || resource.category !== 'other';
             if (!tracked) return;
             const minSizeBytes = await getMinSizeBytes();

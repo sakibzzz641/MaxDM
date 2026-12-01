@@ -76,7 +76,6 @@ test.describe('Fixture page detection via popup', () => {
   test('manifest page: detects XHR-fetched HLS manifest with spoofed MIME', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/manifest`);
-      await page.waitForResponse((r) => r.url().includes('/media/index.m3u8?token=1'), { timeout: 5000 }).catch(() => {});
 
       const popup = await extension.openPopup(tabId);
       await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
@@ -114,6 +113,28 @@ test.describe('Fixture page detection via popup', () => {
       expect(urls).toContain(`${baseUrl}/d/video.mkv`);
       expect(filenames).toContain('video.mkv');
       expect(categories).toContain('video');
+    });
+  });
+
+  test('noisy page: only tracked files and playlist, no nav links/favicon/bg', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/noisy`);
+      await page.waitForTimeout(500);
+
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toHaveLength(4);
+
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      expect(urls.some(u => u.includes('movie.mp4'))).toBe(true);
+      expect(urls.some(u => u.includes('guide.pdf'))).toBe(true);
+      expect(urls.some(u => u.includes('archive.zip'))).toBe(true);
+      expect(urls.some(u => u.includes('playlist.m3u8'))).toBe(true);
+      const playlist = resources.find(r => r.url.includes('playlist.m3u8'));
+      expect(playlist?.category).toBe('video');
     });
   });
 

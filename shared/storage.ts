@@ -38,7 +38,7 @@ async function upsertResourceInternal(resource: Resource): Promise<void> {
   const key = resourceKey(resource.tabId);
   const storage = resourceStorage();
   const existing = await getResourcesForTab(resource.tabId);
-  const existingIndex = existing.findIndex(r => r.dedupeKey === resource.dedupeKey);
+  const existingIndex = existing.findIndex(r => r.dedupeKey === resource.dedupeKey || r.url === resource.url);
 
   if (existingIndex >= 0) {
     existing[existingIndex] = resource;
