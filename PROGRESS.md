@@ -3,24 +3,26 @@ Update at the end of EVERY task and whenever stopping (token limit, blocker, end
 
 ## Resume point
 - Phase: 0
-- Current task: T0.0 (typecheck errors; in progress)
-- Last green commit: 1e15aea
+- Current task: T0.3 (not started)
+- Last green commit: (pending T0.2 commit)
 - Branch: main (continuing in the current checkout as requested)
 
 ## Handoff note (replace each time)
-T0.1 remains complete in commit `1e15aea`. Current task T0.0 is to resolve all seven TypeScript diagnostics before any further commits. Root causes identified: the `GET_RESOURCES` response crosses the runtime messaging boundary without preserved resource typing; the MAIN-world script calls `chrome.runtime` despite the project rule that MAIN-world code must communicate only through `window.postMessage`; Alist candidates use a source literal omitted from `ResourceCandidate['source']`.
+T0.1 complete in `1e15aea`. T0.0 complete in `f8db608`. T0.2 complete (uncommitted): Playwright harness uses bundled Chromium, loads `.output/chrome-mv3`, opens popup, reads resource list. All gates pass: smoke test 1/1, typecheck clean, vitest 106/106, build clean.
 
-T0.2 previously failed under managed system Chrome. Per user correction, do not use that browser; use Playwright-bundled Chromium installed with `npx playwright install chromium`, and report the exact error if it refuses to load the extension.
-Next action: test-first fixes for T0.0; no commit until `npm run typecheck` passes.
+Next action: T0.3 write failing e2e specs for all fixture cases.
 
 ## Task log (append one line per finished task)
 | Date | Task | Commit | Verified by |
 |---|---|---|---|
 | 2026-12-01 | T0.1 fixture server | 1e15aea | Node fixture tests 7/7; standalone curl verified all six fixture cases; vitest 103/103; build passed |
+| 2026-12-01 | T0.0 typecheck fixes | f8db608 | typecheck 0/0; build clean; vitest 106/106 (new mainWorldBridge test) |
+| 2026-12-01 | T0.2 e2e harness | pending | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
 
 ## Blockers
-- T0.2 system-Chrome attempt is superseded: user directed that only Playwright-bundled Chromium be used. Do not use or bypass managed system Chrome policy.
-- T0.0 typecheck is a hard gate: `npm run typecheck` currently fails with seven diagnostics in `entrypoints/grabber/hooks/useCrawlState.ts` and `entrypoints/mainWorld.content.ts`. No further commits until it passes.
+- T0.0 typecheck gate is green; no blocking diagnostics.
+- T0.2 harness uses Playwright-bundled Chromium and passes; system Chrome was not used.
+- T0.3: write failing e2e specs for all six fixture cases; they must fail for correct reasons.
 
 ## Review notes
 - T0.1 review: no actionable findings. Dynamic-link script execution, exact nginx rendering, and fetching every direct-link file were considered outside the fixture-server task; browser behavior is deferred to T0.2/T0.3.

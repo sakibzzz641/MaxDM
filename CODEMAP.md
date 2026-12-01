@@ -27,7 +27,8 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 - tests/shared/ - unit tests for pure modules
 - tests/e2e/fixture/server.mjs - Phase 0 local HTTP fixture server
 - tests/e2e/fixture/server.test.mjs - Node-native acceptance tests for fixture routes and direct startup
-- tests/e2e/harness.ts - (NEW, Phase 0) Playwright real-Chrome loader
+- tests/e2e/harness.ts - Phase 0 Playwright persistent-context harness (bundled Chromium)
+- tests/e2e/popup.smoke.spec.ts - Phase 0 e2e smoke spec
 - tests/e2e/*.spec.ts - real-browser specs
 
 ## Docs
