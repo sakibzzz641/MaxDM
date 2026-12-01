@@ -96,7 +96,7 @@ export function createFixtureServer() {
     }
 
     if (url.pathname === '/allowed-page') {
-      return send(response, 200, html('<a href="/referer-required">Protected download</a>'));
+      return send(response, 200, html('<a href="/referer-required" download>Protected download</a>'));
     }
 
     if (url.pathname === '/alist') {
