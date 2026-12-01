@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'preact/hooks';
-import type { Resource } from '../../../shared/types';
+import type { Resource } from 'shared/types';
 
 export function useSelection(resources: Resource[]) {
   const [selection, setSelection] = useState<Set<string>>(new Set());

@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
-import { filterEngine } from '../../../shared/filterEngine';
-import type { Resource, FilterState, Category } from '../../../shared/types';
+import { filterEngine } from 'shared/filterEngine';
+import type { Resource, FilterState, Category } from 'shared/types';
 
 export function useFilterEngine(
   resources: any[],

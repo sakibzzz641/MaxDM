@@ -29,7 +29,7 @@ export function SelectionToolbar({
       <label class="checkbox-inline select-all">
         <input
           type="checkbox"
-          onChange={(e) => e.target.checked ? onSelectAll() : onClearSelection()}
+          onChange={(e) => (e.currentTarget as HTMLInputElement).checked ? onSelectAll() : onClearSelection()}
         />
         SELECT ALL ({selected} / {total})
       </label>

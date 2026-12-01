@@ -135,38 +135,77 @@ export default defineBackground(() => {
     );
   }
 
-  // Handle messages from popup/content scripts
-  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type === 'sniffer:scan') {
-      // Trigger content script to scan DOM
-      if (sender.tab?.id) {
-        browser.tabs.sendMessage(sender.tab.id, { type: 'sniffer:scan' })
-          .catch(() => {
-            // Content script not injected (e.g., chrome:// pages)
-          });
-      }
-      sendResponse({ ok: true });
-      return true;
-    }
-
-    if (message.type === 'sniffer:scan-response') {
-      // Forward scan results from content script
-      if (message.payload && Array.isArray(message.payload)) {
-        for (const candidate of message.payload) {
-          try {
-            const resource = classifyResource(candidate);
-            upsertResource(resource);
-          } catch (err) {
-            console.error('[MaxDM] Failed to process scan result:', err);
-          }
+  // Handle messages from popup/content scripts. Guard registration and each API call
+  // so unavailable APIs or restricted tabs cannot crash the service worker.
+  try {
+    browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (message?.type === 'sniffer:scan') {
+        const tabId = sender.tab?.id ?? message.tabId;
+        if (typeof tabId !== 'number') {
+          sendResponse({ ok: false, payload: [] });
+          return false;
         }
-      }
-      sendResponse({ ok: true });
-      return true;
-    }
 
-    return false;
-  });
+        browser.tabs.sendMessage(tabId, { type: 'sniffer:scan' })
+          .then(async (response: any) => {
+            const candidates = Array.isArray(response?.payload) ? response.payload : [];
+            // Await each upsert to ensure storage persistence before responding
+            for (const candidate of candidates) {
+              try {
+                const resource = classifyResource(candidate);
+                await upsertResource({ ...resource, tabId });
+              } catch (err) {
+                console.error('[MaxDM] Failed to process scan result:', err);
+              }
+            }
+            sendResponse({ ok: true, count: candidates.length });
+          })
+          .catch(() => {
+            // Content script unavailable on restricted pages; this is expected.
+            sendResponse({ ok: false, payload: [] });
+          });
+        return true;
+      }
+
+      if (message?.type === 'GET_RESOURCES') {
+        const tabId = message.tabId;
+        if (typeof tabId !== 'number' || tabId < 0) {
+          sendResponse({ ok: false, resources: [] });
+          return false;
+        }
+        // Dynamic import for storage function
+        import('../shared/storage').then(({ getResourcesForTab }) => {
+          getResourcesForTab(tabId).then(resources => {
+            sendResponse({ ok: true, resources });
+          }).catch(err => {
+            console.error('[MaxDM] Failed to get resources for tab:', err);
+            sendResponse({ ok: false, resources: [] });
+          });
+        }).catch(err => {
+          console.error('[MaxDM] Failed to import storage:', err);
+          sendResponse({ ok: false, resources: [] });
+        });
+        return true;
+      }
+
+      if (message?.type === 'sniffer:resource' && message.payload) {
+        try {
+          const candidate = { ...message.payload, tabId: sender.tab?.id ?? message.payload.tabId };
+          if (typeof candidate.tabId === 'number' && candidate.tabId >= 0) {
+            upsertResource(classifyResource(candidate));
+          }
+        } catch (err) {
+          console.error('[MaxDM] Failed to process detected resource:', err);
+        }
+        sendResponse({ ok: true });
+        return true;
+      }
+
+      return false;
+    });
+  } catch (err) {
+    console.error('[MaxDM] Failed to register runtime message listener:', err);
+  }
 
   console.log('[MaxDM] Background service worker started with webRequest sniffing');
 });

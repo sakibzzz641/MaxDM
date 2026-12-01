@@ -6,7 +6,7 @@ export function AdvancedGrabberButton() {
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
     const tab = tabs[0];
     const url = tab?.url ? encodeURIComponent(tab.url) : '';
-    const baseUrl = browser.runtime.getURL('/grabber.html');
+    const baseUrl = `${(browser.runtime as any).getURL('')}/grabber.html`;
     const grabberUrl = url ? `${baseUrl}?url=${url}` : baseUrl;
     await browser.tabs.create({ url: grabberUrl });
   };

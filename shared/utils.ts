@@ -4,6 +4,7 @@ export function normalizeUrl(url: string): URL {
 
 export function stripTrackingParams(url: string): string {
   const u = new URL(url);
+  if (u.protocol === 'magnet:') return url;
   const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
     'fbclid', 'gclid', 'ref', 'source', 'medium', 'campaign'];
   for (const p of trackingParams) {

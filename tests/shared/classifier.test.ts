@@ -30,6 +30,33 @@ describe('Classifier Engine', () => {
       expect(result.category).toBe('video');
     });
 
+    it('classifies .m3u8 as video when the CDN spoofs image/png MIME', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://stream.example.com/index.m3u8?token=abc',
+        mime: 'image/png',
+      };
+      expect(classifyResource(candidate).category).toBe('video');
+    });
+
+    it('classifies directory .mkv links as video despite generic MIME', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://cdn.example.com/Movies/Film.mkv?download=1',
+        mime: 'application/octet-stream',
+      };
+      expect(classifyResource(candidate).category).toBe('video');
+    });
+
+    it('classifies extension from URL pathname when a query follows it', () => {
+      const candidate = {
+        ...baseCandidate,
+        url: 'https://cdn.example.com/Movies/Film.mkv?token=secret',
+        mime: 'image/png',
+      };
+      expect(classifyResource(candidate).category).toBe('video');
+    });
+
     it('returns document category for .pdf', () => {
       const candidate = { ...baseCandidate, url: 'https://example.com/report.pdf' };
       const result = classifyResource(candidate);
@@ -64,6 +91,22 @@ describe('Classifier Engine', () => {
       const candidate = { ...baseCandidate, url: 'https://example.com/data.bin' };
       const result = classifyResource(candidate);
       expect(result.category).toBe('other');
+    });
+
+    it.each([
+      ['audio', 'track.flac'],
+      ['subtitle', 'captions.vtt'],
+      ['compressed', 'archive.iso'],
+      ['program', 'installer.pkg'],
+      ['torrent', 'share.torrent'],
+    ] as const)('classifies %s extension despite image MIME', (category, filename) => {
+      const candidate = { ...baseCandidate, url: `https://cdn.example.com/${filename}`, mime: 'image/png' };
+      expect(classifyResource(candidate).category).toBe(category);
+    });
+
+    it('classifies magnet: links as torrent', () => {
+      const candidate = { ...baseCandidate, url: 'magnet:?xt=urn:btih:abcdef', mime: undefined };
+      expect(classifyResource(candidate).category).toBe('torrent');
     });
   });
 

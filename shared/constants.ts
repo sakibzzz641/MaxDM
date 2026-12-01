@@ -126,14 +126,16 @@ export const EXT_TO_CATEGORY: Record<string, Category> = {
   pdf: 'document', doc: 'document', docx: 'document', txt: 'document',
   rtf: 'document', xls: 'document', xlsx: 'document', ppt: 'document',
   pptx: 'document', html: 'document', htm: 'document', md: 'document',
+  csv: 'document',
 
   // Compressed
   zip: 'compressed', rar: 'compressed', '7z': 'compressed', gz: 'compressed',
   tar: 'compressed', tgz: 'compressed', bz2: 'compressed', xz: 'compressed',
+  iso: 'compressed',
 
   // Program
   exe: 'program', apk: 'program', msi: 'program', deb: 'program',
-  rpm: 'program', appimage: 'program', dmg: 'program',
+  rpm: 'program', appimage: 'program', dmg: 'program', pkg: 'program',
 
   // Torrent
   torrent: 'torrent', magnet: 'torrent',

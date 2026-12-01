@@ -130,7 +130,7 @@ export function ResourceItem({ resource, settings }: ResourceItemProps) {
             </button>
             <button class="btn btn-secondary" onClick={handleCopy}>📋 Copy Link</button>
             <div class="dropdown">
-              <button class="btn btn-secondary dropdown-toggle" onClick={(e) => e.target.closest('.dropdown')?.classList.toggle('open')}>
+              <button class="btn btn-secondary dropdown-toggle" onClick={(e) => (e.currentTarget as HTMLElement).closest('.dropdown')?.classList.toggle('open')}>
                 📤 External ▼
               </button>
               <div class="dropdown-menu">

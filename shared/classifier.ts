@@ -33,6 +33,8 @@ export function extractFilename(candidate: ResourceCandidate): string {
   if (cd) return cd;
   if (candidate.filename) return candidate.filename;
 
+  if (candidate.url.toLowerCase().startsWith('magnet:')) return 'magnet-link.torrent';
+
   const url = new URL(candidate.url);
   let name = url.pathname.split('/').pop() || 'resource';
   try { name = decodeURIComponent(name); } catch { /* ignore */ }
@@ -44,14 +46,69 @@ export function isManifestUrl(url: string): boolean {
   return /\.(m3u8|mpd)$/i.test(url);
 }
 
+// Known media extensions that should ALWAYS take priority over spoofed MIME types
+const MEDIA_EXTENSIONS_PRIORITY: Record<string, Category> = {
+  // Video - HIGHEST PRIORITY (includes streaming manifests)
+  m3u8: 'video', mpd: 'video', mp4: 'video', mkv: 'video', webm: 'video',
+  mov: 'video', avi: 'video', ts: 'video', flv: 'video', f4v: 'video',
+  mpeg: 'video', mpg: 'video', '3gp': 'video', '3g2': 'video',
+
+  // Audio
+  mp3: 'audio', m4a: 'audio', aac: 'audio', ogg: 'audio', wav: 'audio',
+  flac: 'audio', opus: 'audio', wma: 'audio', mka: 'audio',
+
+  // Subtitle
+  srt: 'subtitle', vtt: 'subtitle', ass: 'subtitle', ssa: 'subtitle',
+  sub: 'subtitle', sbv: 'subtitle',
+
+  // Document
+  pdf: 'document', doc: 'document', docx: 'document', txt: 'document',
+  rtf: 'document', xls: 'document', xlsx: 'document', ppt: 'document',
+  pptx: 'document', html: 'document', htm: 'document', md: 'document',
+  csv: 'document',
+
+  // Compressed/Archive
+  zip: 'compressed', rar: 'compressed', '7z': 'compressed', gz: 'compressed',
+  tar: 'compressed', tgz: 'compressed', bz2: 'compressed', xz: 'compressed',
+  iso: 'compressed',
+
+  // Program/Executable
+  exe: 'program', apk: 'program', msi: 'program', dmg: 'program',
+  deb: 'program', rpm: 'program', appimage: 'program', pkg: 'program',
+
+  // Torrent
+  torrent: 'torrent',
+};
+
 export function classifyResource(candidate: ResourceCandidate): Resource {
   let category: Category = 'other';
 
-  if (candidate.mime && MIME_TO_CATEGORY[candidate.mime]) {
+  // ALWAYS check URL file extension FIRST (priority over spoofed MIME).
+  // Parse pathname so query parameters and fragments do not hide the extension.
+  let pathname = candidate.url;
+  try {
+    pathname = new URL(candidate.url).pathname;
+  } catch {
+    // Keep the input as-is for non-standard URLs; magnet links are handled below.
+  }
+  const urlExt = pathname.split('.').pop()?.toLowerCase() || '';
+  const urlLower = candidate.url.toLowerCase();
+
+  // Check for magnet links
+  if (urlLower.startsWith('magnet:')) {
+    category = 'torrent';
+  }
+  // Check known extensions in the URL pathname with priority
+  else if (MEDIA_EXTENSIONS_PRIORITY[urlExt]) {
+    category = MEDIA_EXTENSIONS_PRIORITY[urlExt];
+  }
+  // Fallback to MIME type if no priority extension matched
+  else if (candidate.mime && MIME_TO_CATEGORY[candidate.mime]) {
     category = MIME_TO_CATEGORY[candidate.mime];
-  } else {
-    const ext = candidate.url.split('.').pop()?.toLowerCase() || '';
-    category = EXT_TO_CATEGORY[ext] || 'other';
+  }
+  // Fallback to generic extension mapping
+  else {
+    category = EXT_TO_CATEGORY[urlExt] || 'other';
   }
 
   return {

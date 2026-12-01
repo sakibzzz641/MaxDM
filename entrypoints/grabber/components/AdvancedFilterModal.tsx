@@ -22,7 +22,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="number"
                 value={filters.minSize || 0}
-                onChange={(e) => onChange({ ...filters, minSize: parseFloat(e.target.value) || 0 })}
+                onChange={(e) => onChange({ ...filters, minSize: parseFloat((e.currentTarget as HTMLInputElement).value) || 0 })}
                 min={0}
                 step="1024"
               />
@@ -30,7 +30,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="number"
                 value={filters.maxSize || ''}
-                onChange={(e) => onChange({ ...filters, maxSize: parseFloat(e.target.value) || Infinity })}
+                onChange={(e) => onChange({ ...filters, maxSize: parseFloat((e.currentTarget as HTMLInputElement).value) || Infinity })}
                 min={0}
                 step="1024"
               />
@@ -44,14 +44,14 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="number"
                 value={filters.minDuration || 0}
-                onChange={(e) => onChange({ ...filters, minDuration: parseFloat(e.target.value) || 0 })}
+                onChange={(e) => onChange({ ...filters, minDuration: parseFloat((e.currentTarget as HTMLInputElement).value) || 0 })}
                 min={0}
               />
               <label>Max Duration (sec):</label>
               <input
                 type="number"
                 value={filters.maxDuration || ''}
-                onChange={(e) => onChange({ ...filters, maxDuration: parseFloat(e.target.value) || Infinity })}
+                onChange={(e) => onChange({ ...filters, maxDuration: parseFloat((e.currentTarget as HTMLInputElement).value) || Infinity })}
                 min={0}
               />
             </div>
@@ -64,7 +64,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="text"
                 value={filters.includeKeywords?.join(', ') || ''}
-                onChange={(e) => onChange({ ...filters, includeKeywords: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                onChange={(e) => onChange({ ...filters, includeKeywords: (e.currentTarget as HTMLInputElement).value.split(',').map(s => s.trim()).filter(Boolean) })}
                 placeholder="video, 1080p, h264"
               />
             </div>
@@ -73,7 +73,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="text"
                 value={filters.excludeKeywords?.join(', ') || ''}
-                onChange={(e) => onChange({ ...filters, excludeKeywords: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+                onChange={(e) => onChange({ ...filters, excludeKeywords: (e.currentTarget as HTMLInputElement).value.split(',').map(s => s.trim()).filter(Boolean) })}
                 placeholder="ad, tracker, banner, sample"
               />
             </div>
@@ -85,7 +85,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <label>Sort by:</label>
               <select
                 value={filters.sortBy}
-                onChange={(e) => onChange({ ...filters, sortBy: e.target.value })}
+                onChange={(e) => onChange({ ...filters, sortBy: (e.currentTarget as HTMLSelectElement).value })}
               >
                 <option value="size">Size</option>
                 <option value="name">Name</option>
@@ -95,7 +95,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <label>Order:</label>
               <select
                 value={filters.sortOrder}
-                onChange={(e) => onChange({ ...filters, sortOrder: e.target.value })}
+                onChange={(e) => onChange({ ...filters, sortOrder: (e.currentTarget as HTMLSelectElement).value })}
               >
                 <option value="desc">Descending</option>
                 <option value="asc">Ascending</option>
@@ -108,7 +108,7 @@ export function AdvancedFilterModal({ filters, onChange, onClose }: AdvancedFilt
               <input
                 type="checkbox"
                 checked={filters.showFullFilename}
-                onChange={(e) => onChange({ ...filters, showFullFilename: e.target.checked })}
+                onChange={(e) => onChange({ ...filters, showFullFilename: (e.currentTarget as HTMLInputElement).checked })}
               />
               Show full filename
             </label>

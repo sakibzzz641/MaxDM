@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'preact/hooks';
-import { crawlEngine } from '../../../shared/crawlEngine';
-import type { GrabberSettings, Resource, CrawlState } from '../../../shared/types';
+import { useState, useCallback } from 'preact/hooks';
+import { crawlEngine } from 'shared/crawlEngine';
+import type { GrabberSettings, CrawlState } from 'shared/types';
 
 export function useCrawlState() {
   const [crawlState, setCrawlState] = useState<CrawlState>({
@@ -47,7 +47,6 @@ export function useCrawlState() {
 
   return {
     resources: crawlState.results,
-    loading: crawlState.isRunning,
     crawlState,
     startCrawl: async (settings: any) => {
       const results = await crawlEngine.start({

@@ -14,9 +14,8 @@ export function TargetUrlBar({ url, onUrlChange, onGrab, loading }: TargetUrlBar
         type="url"
         class="url-input"
         value={url}
-        onInput={(e) => onUrlChange(e.target.value)}
+        onInput={(e) => onUrlChange((e.currentTarget as HTMLInputElement).value)}
         placeholder="Enter target URL (e.g., https://example.com)"
-        placeholder="Enter target URL..."
         disabled={loading}
       />
       <button

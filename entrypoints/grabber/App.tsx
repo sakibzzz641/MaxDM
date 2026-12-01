@@ -10,13 +10,11 @@ import { AdvancedFilterModal } from './components/AdvancedFilterModal';
 import { ResultsTable } from './components/ResultsTable';
 import { SelectionToolbar } from './components/SelectionToolbar';
 import { ActionButtons } from './components/ActionButtons';
-import { Header as GrabberHeader } from './components/Header';
 import { useSettings } from '../popup/hooks/useSettings';
 import { useTheme } from '../popup/hooks/useTheme';
-import { crawlEngine } from '../../../shared/crawlEngine';
-import { filterEngine } from '../../../shared/filterEngine';
-import type { GrabberSettings, FilterState, Resource, Category } from '../../../shared/types';
-import { DEFAULT_SETTINGS } from '../../shared/constants';
+import { crawlEngine } from 'shared/crawlEngine';
+import type { GrabberSettings, FilterState, Resource, Category } from 'shared/types';
+import { DEFAULT_SETTINGS } from 'shared/constants';
 import { browser } from 'wxt/browser';
 import './styles.css';
 
@@ -24,7 +22,7 @@ export function App() {
   const { theme, toggleTheme } = useTheme();
   const { settings } = useSettings();
 
-  const [grabberSettings, setGrabberSettings] = useState<Partial<GrabberSettings>>({
+  const [grabberSettings, setGrabberSettings] = useState<GrabberSettings>({
     targetUrl: '',
     maxDepth: 1,
     followRedirects: true,
@@ -42,6 +40,10 @@ export function App() {
       sortOrder: 'desc',
       showFullFilename: false,
     },
+    crawlTimeoutMs: 10000,
+    crawlConcurrency: 5,
+    crawlMaxPages: 100,
+    crawlUserAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
   });
 
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -84,7 +86,7 @@ export function App() {
           url: resource.url,
           filename: resource.filename,
           conflictAction: 'uniquify',
-          headers: resource.headers,
+          headers: resource.headers ? Object.entries(resource.headers).map(([name, value]) => ({ name, value })) : undefined,
         });
       } catch (err) {
         console.error('Download failed:', err);
@@ -145,7 +147,7 @@ export function App() {
               checked={grabberSettings.filters.showFullFilename}
               onChange={(e) => setGrabberSettings(prev => ({
                 ...prev,
-                filters: { ...prev.filters, showFullFilename: e.target.checked }
+                filters: { ...prev.filters, showFullFilename: (e.currentTarget as HTMLInputElement).checked }
               }))}
             />
             Show full filename
@@ -193,7 +195,7 @@ export function App() {
             <h3>Add URLs manually</h3>
             <textarea
               value={addUrlsText}
-              onChange={(e) => setAddUrlsText(e.target.value)}
+              onChange={(e) => setAddUrlsText((e.currentTarget as HTMLTextAreaElement).value)}
               placeholder="Enter URLs (one per line)"
               rows={10}
             />

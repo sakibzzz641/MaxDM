@@ -206,9 +206,10 @@ body {
 }
 
 /* ========================================
-   Theme Toggle
+   Theme Toggle & Re-scan Button
    ======================================== */
-.theme-toggle {
+.theme-toggle,
+.rescan-btn {
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
@@ -220,8 +221,25 @@ body {
   font-size: 14px;
 }
 
-.theme-toggle:hover {
+.theme-toggle:hover,
+.rescan-btn:hover {
   background: var(--border-color);
+  color: var(--accent-color);
+}
+
+.rescan-btn {
+  font-size: 16px;
+  font-weight: bold;
+  animation: spin 1s linear infinite;
+}
+
+.rescan-btn:active {
+  animation: none;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* ========================================

@@ -33,8 +33,8 @@ export default defineContentScript({
         (browser as any).tabs?.TAB_ID ?? 0,
         settings,
         (candidate: ResourceCandidate) => {
-          const resource = classifyResource(candidate);
-          upsertResource(resource);
+          // Let the background use sender.tab.id; content-script APIs do not expose it reliably.
+          browser.runtime.sendMessage({ type: 'sniffer:resource', payload: candidate }).catch(() => {});
         }
       );
       sniffer.start();

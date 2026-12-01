@@ -1,0 +1,1 @@
+## Git Workflow Rule: After every successful bug fix or feature implementation, once `npx vitest run` and `npm run build` / `npm run build:firefox` pass completely, automatically stage all changes (`git add -A`), commit with a clear conventional commit message, and run `git push origin main` without asking.

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { getResourcesForTab, onBroadcast, clearTabResources } from '../../../shared/storage';
-import { downloadNow, copyDirectUrl } from '../../../shared/downloader';
+import { downloadNow } from '../../../shared/downloader';
 import type { Resource } from '../../../shared/types';
 import { browser } from 'wxt/browser';
 
@@ -9,14 +9,23 @@ export function useResources() {
   const [loading, setLoading] = useState(true);
   const [activeTabId, setActiveTabId] = useState(0);
 
-  const loadResources = useCallback(async () => {
+  const loadResources = useCallback(async (tabId?: number) => {
     try {
-      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs[0];
-      if (tab?.id) {
-        setActiveTabId(tab.id);
-        const res = await getResourcesForTab(tab.id);
-        setResources(res);
+      let targetTabId = tabId;
+      if (!targetTabId) {
+        const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+        const tab = tabs[0];
+        if (tab?.id) {
+          targetTabId = tab.id;
+        }
+      }
+      if (targetTabId) {
+        setActiveTabId(targetTabId);
+        // Use GET_RESOURCES message to background which will query storage
+        const response = await browser.runtime.sendMessage({ type: 'GET_RESOURCES', tabId: targetTabId });
+        if (response?.ok && Array.isArray(response.resources)) {
+          setResources(response.resources);
+        }
       }
     } catch (err) {
       console.error('[MaxDM] Failed to load resources:', err);
@@ -25,36 +34,34 @@ export function useResources() {
     }
   }, []);
 
-  const triggerScan = useCallback(async () => {
+  const triggerScanAndLoad = useCallback(async () => {
     try {
       const tabs = await browser.tabs.query({ active: true, currentWindow: true });
       const tab = tabs[0];
       if (tab?.id) {
-        // Try to trigger content script scan
-        await browser.tabs.sendMessage(tab.id, { type: 'sniffer:scan' })
-          .catch(() => {
-            // Content script not available (chrome://, etc.)
-            // Fallback: ask background to scan via webRequest
-            browser.runtime.sendMessage({ type: 'sniffer:scan' }).catch(() => {});
-          });
+        // Trigger scan and wait for it to complete (background awaits upserts)
+        const scanResponse = await browser.runtime.sendMessage({ type: 'sniffer:scan', tabId: tab.id });
+        if (scanResponse?.ok) {
+          // Scan completed, now load the updated resources
+          await loadResources(tab.id);
+        }
       }
     } catch (err) {
-      console.error('[MaxDM] Failed to trigger scan:', err);
+      console.error('[MaxDM] Failed to trigger scan and load:', err);
     }
-  }, []);
+  }, [loadResources]);
 
   useEffect(() => {
-    loadResources();
-    triggerScan(); // Immediate scan on popup open
+    triggerScanAndLoad(); // Immediate scan + load on popup open
 
     const unsubscribe = onBroadcast((msg) => {
       if (msg.type === 'resources:update' && msg.payload.tabId === activeTabId) {
-        loadResources();
+        loadResources(activeTabId);
       }
     });
 
     return () => unsubscribe();
-  }, [activeTabId, loadResources, triggerScan]);
+  }, [activeTabId, loadResources, triggerScanAndLoad]);
 
   const clearTab = async () => {
     await clearTabResources(activeTabId);
@@ -82,6 +89,7 @@ export function useResources() {
     clearTab,
     downloadAll,
     copyAll,
-    refresh: loadResources,
+    refresh: () => loadResources(activeTabId),
+    rescan: triggerScanAndLoad,
   };
 }

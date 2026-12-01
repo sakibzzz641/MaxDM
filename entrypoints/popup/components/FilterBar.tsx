@@ -2,7 +2,8 @@ import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { useResources } from '../hooks/useResources';
 import { useSettings } from '../hooks/useSettings';
-import type { Category } from '../../shared/types';
+import type { Category } from 'shared/types';
+import { browser } from 'wxt/browser';
 
 const CATEGORIES: { id: Category; label: string; icon: string }[] = [
   { id: 'video', label: 'Video', icon: '🎬' },
@@ -29,7 +30,9 @@ export function FilterBar({ settings, onSettingsChange, resources }: FilterBarPr
 
   useEffect(() => {
     const saved = localStorage.getItem('maxdm:activeCategory');
-    if (saved) setActiveCategory(saved);
+    if (saved && (saved === 'all' || CATEGORIES.some(category => category.id === saved))) {
+      setActiveCategory(saved as Category | 'all');
+    }
   }, []);
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export function FilterBar({ settings, onSettingsChange, resources }: FilterBarPr
           type="text"
           placeholder="Search resources..."
           value={searchQuery}
-          onInput={(e) => setSearchQuery(e.target.value)}
+          onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
           class="search-input"
         />
       </div>

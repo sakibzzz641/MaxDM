@@ -50,6 +50,54 @@ describe('Content-Script Sniffer', () => {
       expect(candidates.some(c => c.url.includes('file.pdf') && c.filename === 'report.pdf')).toBe(true);
     });
 
+    it('detects relative .mkv directory links and resolves them against the current page', () => {
+      document.body.innerHTML = '<table><tbody><tr><td><a href="Film.mkv">Film</a></td></tr></tbody></table>';
+      const sniffer = createSniffer(1, mockSettings, mockBroadcast);
+      const candidates = sniffer.scanDOM();
+      expect(candidates.some(c => c.url.endsWith('/Film.mkv'))).toBe(true);
+      expect(new URL(candidates.find(c => c.url.endsWith('/Film.mkv'))!.url).protocol).toBe('http:');
+    });
+
+    it('detects file URLs from data-href attributes', () => {
+      document.body.innerHTML = '<div data-href="/Movies/Film.mkv"></div>';
+      const sniffer = createSniffer(1, mockSettings, mockBroadcast);
+      const candidates = sniffer.scanDOM();
+      expect(candidates.some(c => c.url.endsWith('/Movies/Film.mkv'))).toBe(true);
+      expect(new URL(candidates.find(c => c.url.endsWith('/Movies/Film.mkv'))!.url).protocol).toBe('http:');
+    });
+
+    it('emits file links inserted after start by an SPA', async () => {
+      document.body.innerHTML = '<main id="listing"></main>';
+      const emit = vi.fn();
+      const sniffer = createSniffer(1, mockSettings, emit);
+      sniffer.start();
+      const link = document.createElement('a');
+      link.href = '/Movies/late.mkv';
+      link.textContent = 'late file';
+      document.querySelector('#listing')!.append(link);
+
+      await new Promise(resolve => setTimeout(resolve, 350));
+
+      expect(emit).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining('/Movies/late.mkv') }));
+      sniffer.stop();
+    });
+
+    it('detects extensionless href when visible anchor text ends with a known extension', () => {
+      document.body.innerHTML = '<a href="/d/abc123">Nando.Between.Two.Worlds.2026.1080p.WEB-DL.mkv</a>';
+      const sniffer = createSniffer(1, mockSettings, mockBroadcast);
+      const candidates = sniffer.scanDOM();
+      const found = candidates.find(c => c.url.includes('abc123') && c.filename?.includes('.mkv'));
+      expect(found).toBeDefined();
+      expect(found!.filename).toContain('.mkv');
+    });
+
+    it('detects file links from data-url attribute on extensionless anchors', () => {
+      document.body.innerHTML = '<a href="/d/xyz" data-url="/Movies/Film.mkv">Film</a>';
+      const sniffer = createSniffer(1, mockSettings, mockBroadcast);
+      const candidates = sniffer.scanDOM();
+      expect(candidates.some(c => c.url.endsWith('/Movies/Film.mkv'))).toBe(true);
+    });
+
     it('filters out data: and blob: URLs', () => {
       document.body.innerHTML = '<video src="data:video/mp4;base64,abc"></video>';
       const sniffer = createSniffer(1, mockSettings, mockBroadcast);
