@@ -95,6 +95,10 @@ export function createFixtureServer() {
       return send(response, 200, 'referer-authorized fixture bytes', 'application/octet-stream');
     }
 
+    if (url.pathname === '/click-download') {
+      return send(response, 200, html('<a href="/dl?cd=attachment">Download A</a><br><a href="/dl">Download B</a>'));
+    }
+
     if (url.pathname === '/allowed-page') {
       return send(response, 200, html('<a href="/referer-required" download>Protected download</a>'));
     }
@@ -228,6 +232,17 @@ ${base}/stream/encseg.ts
 
     if (url.pathname === '/stream/key.bin') {
       return send(response, 200, 'keybytes', 'application/octet-stream');
+    }
+
+    if (url.pathname === '/dl') {
+      const cd = url.searchParams.get('cd');
+      if (cd === 'attachment') {
+        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="download.bin"' });
+        return response.end('downloaded bytes');
+      }
+      // octet-stream without disposition
+      response.writeHead(200, { 'content-type': 'application/octet-stream' });
+      return response.end('downloaded bytes');
     }
 
     if (url.pathname.startsWith('/files/')) {

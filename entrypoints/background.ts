@@ -160,15 +160,38 @@ export default defineBackground(() => {
   if (webRequest) {
     webRequest.onHeadersReceived.addListener(
       (details: WebRequestHeadersDetails) => {
-        if (details.type === 'main_frame' || details.type === 'sub_frame') return;
-        if (typeof details.tabId !== 'number' || details.tabId < 0) return;
-
         const headers: Record<string, string> = {};
         if (details.responseHeaders) {
           for (const h of details.responseHeaders) {
             if (h.name && h.value) headers[h.name.toLowerCase()] = h.value;
           }
         }
+
+        if (details.type === 'main_frame' || details.type === 'sub_frame') {
+          // Record click-triggered downloads (CD attachment or octet-stream).
+          const cd = headers['content-disposition'] || '';
+          const isAttachment = /attachment/i.test(cd);
+          const mime = normalizeMime(headers['content-type']);
+          if (!isAttachment && mime !== 'application/octet-stream') return;
+          if (typeof details.tabId !== 'number' || details.tabId < 0) return;
+          const resource: any = {
+            id: 'dl:' + details.url,
+            url: details.url,
+            filename: (cd.match(/filename="?([^";]+)"?/i)?.[1]) || details.url.split('/').pop()?.split('?')[0] || 'download',
+            category: 'other',
+            mime,
+            headers,
+            source: 'webRequest',
+            tabId: details.tabId,
+            dedupeKey: 'dl:' + details.url,
+            detectedAt: Date.now(),
+          };
+          const classified = classifyResource({ url: details.url, headers, mime, source: 'webRequest', tabId: details.tabId, detectedAt: Date.now() });
+          resource.category = classified.category === 'other' ? 'program' : classified.category;
+          void upsertResource(resource);
+          return;
+        }
+        if (typeof details.tabId !== 'number' || details.tabId < 0) return;
 
         const considered = shouldConsiderResponse(details.url, headers);
         if (!considered) return;

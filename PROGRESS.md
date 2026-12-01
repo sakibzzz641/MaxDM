@@ -49,6 +49,7 @@ Next action: B1 serialize `upsertResource` per tab through one promise queue in 
 ## Decisions
 - Chrome first, Firefox in Phase 6.
 - Pure-extension architecture (chrome.downloads + external export). Native host is a possible later phase.
+- The /allowed-page fixture anchor carries a `download` attribute because plain extensionless anchors are treated as navigation (F0 noise rule). Click-triggered downloads are recorded via main_frame/sub_frame Content-Disposition attachment or octet-stream, and/or chrome.downloads.onCreated.
 - GRAB is adapter-based.
 
 ## Parked ideas (do not build now)

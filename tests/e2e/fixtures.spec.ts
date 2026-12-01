@@ -170,6 +170,32 @@ test.describe('Fixture page detection via popup', () => {
     });
   });
 
+  test('click-download page: CD attachment is recorded', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/click-download`);
+      await page.click('a[href="/dl?cd=attachment"]');
+      await page.waitForTimeout(1500);
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/dl?cd=attachment`);
+    });
+  });
+
+  test('click-download page: octet-stream without disposition is recorded', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/click-download`);
+      await page.click('a[href="/dl"]');
+      await page.waitForTimeout(1500);
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/dl`);
+    });
+  });
+
   test('Alist SPA page: detects files from API path+name with no href/data-url in DOM', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/alist-spa`);
