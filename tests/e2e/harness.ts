@@ -88,8 +88,8 @@ export async function launchExtension(): Promise<ExtensionHarness> {
         return page.locator('.resource-list .resource-item').evaluateAll(items =>
           items.map(item => ({
             filename: item.querySelector('.resource-name')?.textContent?.trim() || '',
-            url: item.querySelector('.resource-name')?.getAttribute('title') || item.querySelector('a')?.href || '',
-            category: item.querySelector('.resource-type')?.textContent?.trim() || '',
+            url: item.getAttribute('data-url') || item.querySelector('.resource-url')?.getAttribute('title') || item.querySelector('a')?.href || '',
+            category: item.getAttribute('data-category') || item.querySelector('.resource-type')?.textContent?.trim() || '',
             size: item.querySelector('.resource-size')?.textContent?.trim() || '',
             mime: item.querySelector('.resource-mime')?.textContent?.trim() || '',
           }))

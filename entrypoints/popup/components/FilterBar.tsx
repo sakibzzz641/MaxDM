@@ -1,11 +1,8 @@
 import { h } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
-import { useResources } from '../hooks/useResources';
-import { useSettings } from '../hooks/useSettings';
-import type { Category } from 'shared/types';
+import type { Category, Resource } from 'shared/types';
 import { browser } from 'wxt/browser';
 
-const CATEGORIES: { id: Category; label: string; icon: string }[] = [
+export const CATEGORIES: { id: Category; label: string; icon: string }[] = [
   { id: 'video', label: 'Video', icon: '🎬' },
   { id: 'audio', label: 'Audio', icon: '🎵' },
   { id: 'subtitle', label: 'Subtitle', icon: '📝' },
@@ -18,54 +15,42 @@ const CATEGORIES: { id: Category; label: string; icon: string }[] = [
 ];
 
 interface FilterBarProps {
-  settings: any;
-  onSettingsChange: (settings: any) => void;
-  resources: any[];
+  resources: Resource[];
+  filteredResources: Resource[];
+  activeCategory: Category | 'all';
+  searchQuery: string;
+  onCategoryChange: (category: Category | 'all') => void;
+  onSearchChange: (query: string) => void;
 }
 
-export function FilterBar({ settings, onSettingsChange, resources }: FilterBarProps) {
-  const [activeCategory, setActiveCategory] = useState<Category | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const { resources: allResources } = useResources();
-
-  useEffect(() => {
-    const saved = localStorage.getItem('maxdm:activeCategory');
-    if (saved && (saved === 'all' || CATEGORIES.some(category => category.id === saved))) {
-      setActiveCategory(saved as Category | 'all');
-    }
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem('maxdm:activeCategory', activeCategory);
-  }, [activeCategory]);
-
-  const filteredResources = resources.filter(r => {
-    if (activeCategory !== 'all' && r.category !== activeCategory) return false;
-    if (searchQuery && !r.filename.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !r.url.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-    return true;
-  });
-
+export function FilterBar({
+  resources,
+  filteredResources,
+  activeCategory,
+  searchQuery,
+  onCategoryChange,
+  onSearchChange,
+}: FilterBarProps) {
   const categoryCounts = CATEGORIES.map(cat => {
     const count = resources.filter(r => r.category === cat.id).length;
     return { ...cat, count };
   });
 
   return (
-    <div class="filter-bar">
+    <div class="filter-bar" data-filtered-count={filteredResources.length}>
       <div class="search-box">
         <input
           type="text"
           placeholder="Search resources..."
           value={searchQuery}
-          onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+          onInput={(e) => onSearchChange((e.currentTarget as HTMLInputElement).value)}
           class="search-input"
         />
       </div>
       <div class="category-tabs">
         <button
           class={`category-tab ${activeCategory === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveCategory('all')}
+          onClick={() => onCategoryChange('all')}
         >
           All ({resources.length})
         </button>
@@ -73,7 +58,7 @@ export function FilterBar({ settings, onSettingsChange, resources }: FilterBarPr
           <button
             key={cat.id}
             class={`category-tab ${activeCategory === cat.id ? 'active' : ''}`}
-            onClick={() => setActiveCategory(cat.id)}
+            onClick={() => onCategoryChange(cat.id)}
           >
             {cat.icon} {cat.label} ({cat.count})
           </button>

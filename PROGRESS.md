@@ -2,16 +2,16 @@
 Update at the end of EVERY task and whenever stopping (token limit, blocker, end of session).
 
 ## Resume point
-- Phase: 1
-- Current task: T1.1
-- Last green commit: af5900e
+- Phase: B (v2 plan)
+- Current task: B1
+- Last green commit: ecd186f
 - Branch: main (continuing in the current checkout as requested)
-- T0.3 restored (positive assertions + `?tabId=<n>` + guard spec + random port + try/finally): smoke passes (1/1), guard passes as expected failure (`test.fail()`), all 6 fixture specs FAIL on `expect(...).toContain(...)` as expected. All other gates: typecheck clean, vitest 110/110, build & build:chrome clean.
+- B3 complete: popup `?tabId` scan+load, always-end loading, removed `activeTabId` effect loop, single `useResources` instance + working `FilterBar`, `ResourceItem` `downloads.onChanged` numeric download id compare, and `ResourceItem` URL/category DOM attributes. Gates: typecheck clean, vitest 114/114, build:chrome clean, test:e2e 6/8 passed (direct, manifest, Alist, autoindex turned green; guard + smoke pass; dynamic fails on `"video"` vs `["other"]`; referer-protected fails on `[]`).
 
 ## Handoff note (replace each time)
-T0.3 fixture specs fixed: restored positive assertions (URL, filename, category via `readResourceList`), added optional `?tabId=<n>` query param in `useResources.ts` (unit-tested in `tests/popup/useResources.test.ts`), updated `harness.ts` `openPage`/`openPopup(tabId)`, switched fixture server to per-test port `0` with `try/finally` teardown, and added `test.fail()` guard spec. Note: `background.ts:143` still resolves `sender.tab?.id ?? message.tabId` (when popup is opened as a tab), which will be addressed in Phase 1.
+B3 complete: popup no longer gets stuck on "Scanning for resources...", FilterBar filters `ResourceList` from a single `useResources()` instance, `ResourceItem` tracks numeric `downloadId` in `downloads.onChanged`, and `background.ts` honors explicit `message.tabId` on `sniffer:scan`. Four fixture specs (`direct`, `manifest`, `Alist`, `autoindex`) turned green alongside `smoke` and `guard`.
 
-Next action: T1.1 remove BroadcastChannel and add typed `shared/messages.ts`.
+Next action: B1 serialize `upsertResource` per tab through one promise queue in the background, await every upsert, and move per-tab resources to `storage.session`.
 
 ## Task log (append one line per finished task)
 | Date | Task | Commit | Verified by |
@@ -20,7 +20,8 @@ Next action: T1.1 remove BroadcastChannel and add typed `shared/messages.ts`.
 | 2026-12-01 | T0.0 typecheck fixes | f8db608 | typecheck 0/0; build clean; vitest 106/106 (new mainWorldBridge test) |
 | 2026-12-01 | T0.2 e2e harness | ce71cbe | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
 | 2026-12-01 | T0.3 e2e fixture specs (fixed) | 0166445 | typecheck clean; vitest 110/110; build & build:chrome clean; test:e2e: smoke 1/1 pass, guard 1/1 expected fail, 6/6 fixture specs fail on `toContain` |
-| 2026-12-01 | A1 build pipeline | pending | removed `browser: 'all'` in `wxt.config.ts`, added `pretest:e2e` in `package.json`; `npm run build` outputs only `.output/chrome-mv3`; typecheck clean; vitest 110/110 |
+| 2026-12-01 | A1 build pipeline | ecd186f | removed `browser: 'all'` in `wxt.config.ts`, added `pretest:e2e` in `package.json`; `npm run build` outputs only `.output/chrome-mv3`; typecheck clean; vitest 110/110 |
+| 2026-12-01 | B3 popup scan/filter/downloadId | pending | typecheck clean; vitest 114/114; build:chrome clean; test:e2e 6/8 passed (direct, manifest, Alist, autoindex turned green; dynamic fails `other` vs `video`; referer fails `[]`) |
 
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.

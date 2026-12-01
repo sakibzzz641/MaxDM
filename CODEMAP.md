@@ -25,7 +25,9 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 
 ## Tests
 - tests/shared/ - unit tests for pure modules
-- tests/popup/useResources.test.ts - unit tests for popup `?tabId=<n>` query resolution
+- tests/popup/useResources.test.ts - unit tests for popup `?tabId=<n>` query resolution, scan/load lifecycle
+- tests/popup/ResourceItem.test.ts - unit tests for `downloads.onChanged` numeric download ID tracking
+- tests/popup/App.test.ts - unit tests for single `useResources` instance and `FilterBar` filtering
 - tests/e2e/fixture/server.mjs - Phase 0 local HTTP fixture server
 - tests/e2e/fixture/server.test.mjs - Node-native acceptance tests for fixture routes and direct startup
 - tests/e2e/harness.ts - Phase 0 Playwright persistent-context harness (bundled Chromium, `openPage` tabId lookup, `openPopup(tabId)`)

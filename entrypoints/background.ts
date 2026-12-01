@@ -140,7 +140,7 @@ export default defineBackground(() => {
   try {
     browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message?.type === 'sniffer:scan') {
-        const tabId = sender.tab?.id ?? message.tabId;
+        const tabId = typeof message.tabId === 'number' ? message.tabId : sender.tab?.id;
         if (typeof tabId !== 'number') {
           sendResponse({ ok: false, payload: [] });
           return false;

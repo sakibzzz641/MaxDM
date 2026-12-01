@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'preact/hooks';
-import { getResourcesForTab, onBroadcast, clearTabResources } from '../../../shared/storage';
+import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
+import { onBroadcast, clearTabResources } from '../../../shared/storage';
 import { downloadNow } from '../../../shared/downloader';
 import type { Resource } from '../../../shared/types';
 import { browser } from 'wxt/browser';
@@ -23,13 +23,13 @@ export async function resolveTargetTabId(
 export function useResources() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTabId, setActiveTabId] = useState(0);
+  const activeTabIdRef = useRef(0);
 
   const loadResources = useCallback(async (tabId?: number) => {
     try {
       const targetTabId = tabId ?? await resolveTargetTabId();
       if (targetTabId) {
-        setActiveTabId(targetTabId);
+        activeTabIdRef.current = targetTabId;
         // Use GET_RESOURCES message to background which will query storage
         const response = await browser.runtime.sendMessage({ type: 'GET_RESOURCES', tabId: targetTabId });
         if (response?.ok && Array.isArray(response.resources)) {
@@ -47,32 +47,39 @@ export function useResources() {
     try {
       const targetTabId = await resolveTargetTabId();
       if (targetTabId) {
-        // Trigger scan and wait for it to complete (background awaits upserts)
-        const scanResponse = await browser.runtime.sendMessage({ type: 'sniffer:scan', tabId: targetTabId });
-        if (scanResponse?.ok) {
-          // Scan completed, now load the updated resources
-          await loadResources(targetTabId);
+        activeTabIdRef.current = targetTabId;
+        try {
+          await browser.runtime.sendMessage({ type: 'sniffer:scan', tabId: targetTabId });
+        } catch (err) {
+          console.error('[MaxDM] Scan request failed:', err);
         }
+        await loadResources(targetTabId);
+      } else {
+        setLoading(false);
       }
     } catch (err) {
       console.error('[MaxDM] Failed to trigger scan and load:', err);
+      setLoading(false);
     }
   }, [loadResources]);
 
   useEffect(() => {
-    triggerScanAndLoad(); // Immediate scan + load on popup open
+    triggerScanAndLoad(); // Single scan + load on popup open
 
     const unsubscribe = onBroadcast((msg) => {
-      if (msg.type === 'resources:update' && msg.payload.tabId === activeTabId) {
-        loadResources(activeTabId);
+      if (msg.type === 'resources:update' && msg.payload?.tabId === activeTabIdRef.current) {
+        loadResources(activeTabIdRef.current);
       }
     });
 
     return () => unsubscribe();
-  }, [activeTabId, loadResources, triggerScanAndLoad]);
+  }, [loadResources, triggerScanAndLoad]);
 
   const clearTab = async () => {
-    await clearTabResources(activeTabId);
+    const targetTabId = activeTabIdRef.current || await resolveTargetTabId();
+    if (targetTabId) {
+      await clearTabResources(targetTabId);
+    }
     setResources([]);
   };
 
@@ -97,7 +104,7 @@ export function useResources() {
     clearTab,
     downloadAll,
     copyAll,
-    refresh: () => loadResources(activeTabId),
+    refresh: () => loadResources(activeTabIdRef.current || undefined),
     rescan: triggerScanAndLoad,
   };
 }

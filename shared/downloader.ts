@@ -37,8 +37,8 @@ export function exportOnedM(resource: Resource, settings: Settings): string {
   return `${settings.onedMScheme}://maxdm/import?data=${payload}`;
 }
 
-export async function downloadNow(resource: Resource): Promise<void> {
-  await browser.downloads.download({
+export async function downloadNow(resource: Resource): Promise<number | undefined> {
+  return await browser.downloads.download({
     url: resource.url,
     filename: resource.filename,
     conflictAction: 'uniquify',

@@ -21,37 +21,53 @@ interface ResourceItemProps {
   settings: any;
 }
 
+function safeHostname(url: string): string {
+  try {
+    return new URL(url).hostname || url;
+  } catch {
+    return url;
+  }
+}
+
 export function ResourceItem({ resource, settings }: ResourceItemProps) {
   const [expanded, setExpanded] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadId, setDownloadId] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const icon = CATEGORY_ICONS[resource.category] || '📎';
 
   useEffect(() => {
-    if (!downloading) return;
+    if (!downloading || downloadId === null) return;
     const listener = (delta: any) => {
-      if (delta.id === resource.id && delta.state?.current === 'in_progress') {
+      if (delta.id !== downloadId) return;
+      if (delta.state?.current === 'in_progress') {
         setProgress(delta.progress || 0);
       }
-      if (delta.id === resource.id && delta.state?.current === 'complete') {
+      if (delta.state?.current === 'complete') {
         setDownloading(false);
+        setDownloadId(null);
         setProgress(100);
       }
-      if (delta.id === resource.id && delta.state?.current === 'interrupted') {
+      if (delta.state?.current === 'interrupted') {
         setDownloading(false);
+        setDownloadId(null);
         setError('Download interrupted');
       }
     };
     browser.downloads.onChanged.addListener(listener);
     return () => browser.downloads.onChanged.removeListener(listener);
-  }, [downloading, resource.id]);
+  }, [downloading, downloadId]);
 
   const handleDownload = async () => {
     setDownloading(true);
+    setDownloadId(null);
     setError(null);
     try {
-      await downloadNow(resource);
+      const id = await downloadNow(resource);
+      if (typeof id === 'number') {
+        setDownloadId(id);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Download failed');
       setDownloading(false);
@@ -85,14 +101,19 @@ export function ResourceItem({ resource, settings }: ResourceItemProps) {
   const isExpired = resource.expiresSoon;
 
   return (
-    <li class={`resource-item ${expanded ? 'expanded' : ''} ${resource.expiresSoon ? 'expires-soon' : ''}`}>
+    <li
+      class={`resource-item ${expanded ? 'expanded' : ''} ${resource.expiresSoon ? 'expires-soon' : ''}`}
+      data-url={resource.url}
+      data-category={resource.category}
+    >
       <div class="resource-header" onClick={() => setExpanded(!expanded)}>
         <span class="resource-icon">{CATEGORY_ICONS[resource.category] || '📎'}</span>
         <div class="resource-info">
           <span class="resource-name" title={resource.filename}>{resource.filename}</span>
-          <span class="resource-url">{new URL(resource.url).hostname}</span>
+          <span class="resource-url" title={resource.url}>{safeHostname(resource.url)}</span>
         </div>
         <div class="resource-meta">
+          <span class="resource-type">{resource.category}</span>
           <span class="resource-size">{formatSize(resource.size)}</span>
           {resource.expiresSoon && <span class="expires-badge">⚠️ Expires soon</span>}
         </div>
