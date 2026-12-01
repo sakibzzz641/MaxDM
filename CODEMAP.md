@@ -7,6 +7,7 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 - entrypoints/content.ts - isolated content script: DOM scan, MutationObserver, relay from MAIN world
 - entrypoints/mainWorld.ts - (NEW, Phase 1) MAIN-world fetch/XHR interception
 - entrypoints/popup/ - Mode 1 quick sniffer UI
+- entrypoints/popup/components/StreamItem.tsx - stream item UI (quality selector, copy commands, queued status)
 - entrypoints/grabber/ - Mode 2 Advanced Grabber UI (output file: grabber.html)
 - entrypoints/options/ - settings UI
 
