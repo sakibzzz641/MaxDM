@@ -25,11 +25,12 @@ Verify against the real tree (`git ls-files`) on first run and fix any mismatch.
 
 ## Tests
 - tests/shared/ - unit tests for pure modules
+- tests/popup/useResources.test.ts - unit tests for popup `?tabId=<n>` query resolution
 - tests/e2e/fixture/server.mjs - Phase 0 local HTTP fixture server
 - tests/e2e/fixture/server.test.mjs - Node-native acceptance tests for fixture routes and direct startup
-- tests/e2e/harness.ts - Phase 0 Playwright persistent-context harness (bundled Chromium)
+- tests/e2e/harness.ts - Phase 0 Playwright persistent-context harness (bundled Chromium, `openPage` tabId lookup, `openPopup(tabId)`)
 - tests/e2e/popup.smoke.spec.ts - Phase 0 e2e smoke spec
-- tests/e2e/*.spec.ts - real-browser specs
+- tests/e2e/*.spec.ts - real-browser specs (positive assertions + `test.fail()` guard spec)
 
 ## Docs
 - docs/superpowers/specs/2026-11-30-maxdm-browser-extension-design.md - original spec (partly wrong, see AGENTS.md architecture rules)

@@ -18,7 +18,8 @@ export interface ResourceInfo {
 export interface ExtensionHarness {
   context: BrowserContext;
   extensionId: string;
-  openPopup(): Promise<Page>;
+  openPage(url: string): Promise<{ page: Page; tabId: number }>;
+  openPopup(tabId?: number): Promise<Page>;
   readResourceList(page: Page): Promise<ResourceInfo[]>;
   close(): Promise<void>;
 }
@@ -61,9 +62,23 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     return {
       context,
       extensionId,
-      async openPopup() {
+      async openPage(url: string) {
         const page = await context.newPage();
-        await page.goto(`chrome-extension://${extensionId}/popup.html`);
+        await page.goto(url);
+        const finalUrl = page.url();
+        const tabId = await serviceWorker.evaluate(async (targetUrl) => {
+          const tabs = await (globalThis as any).chrome.tabs.query({}) as Array<{ id?: number; url?: string }>;
+          return tabs.find(t => t.url === targetUrl)?.id;
+        }, finalUrl);
+        if (typeof tabId !== 'number') {
+          throw new Error(`Unable to resolve tabId via service worker for URL: ${finalUrl}`);
+        }
+        return { page, tabId };
+      },
+      async openPopup(tabId?: number) {
+        const page = await context.newPage();
+        const query = tabId !== undefined ? `?tabId=${tabId}` : '';
+        await page.goto(`chrome-extension://${extensionId}/popup.html${query}`);
         return page;
       },
       async readResourceList(page) {

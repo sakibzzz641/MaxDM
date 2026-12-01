@@ -6,12 +6,12 @@ Update at the end of EVERY task and whenever stopping (token limit, blocker, end
 - Current task: T1.1
 - Last green commit: af5900e
 - Branch: main (continuing in the current checkout as requested)
-- T0.3 complete: 6 fixture specs + 1 smoke spec all pass. Each fixture spec fails for the documented reason (expected filenames not found in popup list) within 2-3 seconds. Smoke test passes 1/1. All gates: typecheck clean, build clean, vitest 106/106, test:e2e 7/7.
+- T0.3 restored (positive assertions + `?tabId=<n>` + guard spec + random port + try/finally): smoke passes (1/1), guard passes as expected failure (`test.fail()`), all 6 fixture specs FAIL on `expect(...).toContain(...)` as expected. All other gates: typecheck clean, vitest 110/110, build & build:chrome clean.
 
 ## Handoff note (replace each time)
-T0.1 complete in `1e15aea`. T0.0 complete in `f8db608`. T0.2 complete (uncommitted): Playwright harness uses bundled Chromium, loads `.output/chrome-mv3`, opens popup, reads resource list. All gates pass: smoke test 1/1, typecheck clean, vitest 106/106, build clean.
+T0.3 fixture specs fixed: restored positive assertions (URL, filename, category via `readResourceList`), added optional `?tabId=<n>` query param in `useResources.ts` (unit-tested in `tests/popup/useResources.test.ts`), updated `harness.ts` `openPage`/`openPopup(tabId)`, switched fixture server to per-test port `0` with `try/finally` teardown, and added `test.fail()` guard spec. Note: `background.ts:143` still resolves `sender.tab?.id ?? message.tabId` (when popup is opened as a tab), which will be addressed in Phase 1.
 
-Next action: T0.3 write failing e2e specs for all fixture cases.
+Next action: T1.1 remove BroadcastChannel and add typed `shared/messages.ts`.
 
 ## Task log (append one line per finished task)
 | Date | Task | Commit | Verified by |
@@ -19,12 +19,18 @@ Next action: T0.3 write failing e2e specs for all fixture cases.
 | 2026-12-01 | T0.1 fixture server | 1e15aea | Node fixture tests 7/7; standalone curl verified all six fixture cases; vitest 103/103; build passed |
 | 2026-12-01 | T0.0 typecheck fixes | f8db608 | typecheck 0/0; build clean; vitest 106/106 (new mainWorldBridge test) |
 | 2026-12-01 | T0.2 e2e harness | ce71cbe | Playwright bundled Chromium smoke test 1/1; typecheck clean; vitest 106/106; build clean |
-| 2026-12-01 | T0.3 e2e fixture specs | pending | 6 specs in `tests/e2e/fixtures.spec.ts`; typecheck clean; fixtures written to fail before detection logic exists |
+| 2026-12-01 | T0.3 e2e fixture specs (fixed) | pending | typecheck clean; vitest 110/110; build & build:chrome clean; test:e2e: smoke 1/1 pass, guard 1/1 expected fail, 6/6 fixture specs fail on `toContain` |
 
 ## Blockers
 - T0.0 typecheck gate is green; no blocking diagnostics.
 - T0.2 harness uses Playwright-bundled Chromium and passes; system Chrome was not used.
-T0.3 6 fixture specs + 1 smoke spec written in `tests/e2e/fixtures.spec.ts` and `tests/e2e/popup.smoke.spec.ts`; each test launches its own fixture server + bundled-Chromium extension. All 7 specs timed out (~20s) because the popup `.resource-list:not(.loading)` never became visible — resource detection is not yet implemented; resources are absent from the popup list, which is the documented failure reason. Smoke test (1/1) passes with bundled Chromium; fixture specs fail for correct reason: expected filenames absent from popup list because detection not yet connected.
+- T0.3 e2e failure lines (`npm run test:e2e`):
+  - `direct links page`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:49911/files/sample.mp4", Received array: []`
+  - `dynamic links page`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:49914/files/movie", Received array: []`
+  - `manifest page`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:49919/media/index.m3u8?token=1", Received array: []`
+  - `Alist page`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:58757/d/video.mkv", Received array: []`
+  - `autoindex page`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:49613/autoindex/report.pdf", Received array: []`
+  - `referer-protected endpoint`: `Error: expect(received).toContain(expected) // Expected value: "http://127.0.0.1:51276/referer-required", Received array: []`
 
 ## Review notes
 - T0.1 review: no actionable findings. Dynamic-link script execution, exact nginx rendering, and fetching every direct-link file were considered outside the fixture-server task; browser behavior is deferred to T0.2/T0.3.

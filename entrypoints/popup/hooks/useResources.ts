@@ -4,6 +4,22 @@ import { downloadNow } from '../../../shared/downloader';
 import type { Resource } from '../../../shared/types';
 import { browser } from 'wxt/browser';
 
+export function parseTabIdFromSearch(search: string): number | undefined {
+  const raw = new URLSearchParams(search).get('tabId');
+  if (!raw || !/^\d+$/.test(raw.trim())) return undefined;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+export async function resolveTargetTabId(
+  search: string = typeof window !== 'undefined' ? window.location.search : ''
+): Promise<number | undefined> {
+  const queryTabId = parseTabIdFromSearch(search);
+  if (queryTabId !== undefined) return queryTabId;
+  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+  return tabs[0]?.id;
+}
+
 export function useResources() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
@@ -11,14 +27,7 @@ export function useResources() {
 
   const loadResources = useCallback(async (tabId?: number) => {
     try {
-      let targetTabId = tabId;
-      if (!targetTabId) {
-        const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-        const tab = tabs[0];
-        if (tab?.id) {
-          targetTabId = tab.id;
-        }
-      }
+      const targetTabId = tabId ?? await resolveTargetTabId();
       if (targetTabId) {
         setActiveTabId(targetTabId);
         // Use GET_RESOURCES message to background which will query storage
@@ -36,14 +45,13 @@ export function useResources() {
 
   const triggerScanAndLoad = useCallback(async () => {
     try {
-      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs[0];
-      if (tab?.id) {
+      const targetTabId = await resolveTargetTabId();
+      if (targetTabId) {
         // Trigger scan and wait for it to complete (background awaits upserts)
-        const scanResponse = await browser.runtime.sendMessage({ type: 'sniffer:scan', tabId: tab.id });
+        const scanResponse = await browser.runtime.sendMessage({ type: 'sniffer:scan', tabId: targetTabId });
         if (scanResponse?.ok) {
           // Scan completed, now load the updated resources
-          await loadResources(tab.id);
+          await loadResources(targetTabId);
         }
       }
     } catch (err) {

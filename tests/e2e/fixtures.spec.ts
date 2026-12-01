@@ -1,116 +1,173 @@
 import { expect, test } from '@playwright/test';
-import { launchExtension } from './harness';
+import type { AddressInfo } from 'node:net';
+import { launchExtension, type ExtensionHarness } from './harness';
 import { createFixtureServer } from './fixture/server';
 
-const FIXTURE_BASE = 'http://127.0.0.1:4173';
+async function withFixture(
+  fn: (ctx: { baseUrl: string; extension: ExtensionHarness }) => Promise<void>
+): Promise<void> {
+  const fixtureServer = createFixtureServer();
+  await new Promise<void>((resolve) => fixtureServer.listen(0, '127.0.0.1', resolve));
+  const { port } = fixtureServer.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  let extension: ExtensionHarness | undefined;
+  try {
+    extension = await launchExtension();
+    await fn({ baseUrl, extension });
+  } finally {
+    if (extension) {
+      await extension.close();
+    }
+    await new Promise<void>((resolve) => fixtureServer.close(() => resolve()));
+  }
+}
 
 test.describe('Fixture page detection via popup', () => {
-  test('direct links page: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/direct`);
+  test('direct links page: detects MP4, PDF, ZIP anchors', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { tabId } = await extension.openPage(`${baseUrl}/direct`);
+      const popup = await extension.openPopup(tabId);
 
-    const popup = await extension.openPopup();
-    // Wait for popup resource list to be visible (renders in all states: loading, empty, with resources)
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
-    // The list is empty because resource detection is not yet wired
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    // Since resource detection is not yet wired, expected filenames should NOT be in the popup list
-    expect(items.join(' ')).not.toContain('sample.mp4');
-    expect(items.join(' ')).not.toContain('guide.pdf');
-    expect(items.join(' ')).not.toContain('archive.zip');
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/files/sample.mp4`);
 
-    await extension.close();
-    fixtureServer.close();
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
+
+      expect(urls).toContain(`${baseUrl}/files/sample.mp4`);
+      expect(urls).toContain(`${baseUrl}/files/guide.pdf`);
+      expect(urls).toContain(`${baseUrl}/files/archive.zip`);
+      expect(filenames).toContain('sample.mp4');
+      expect(filenames).toContain('guide.pdf');
+      expect(filenames).toContain('archive.zip');
+      expect(categories).toContain('video');
+      expect(categories).toContain('document');
+      expect(categories).toContain('compressed');
+    });
   });
 
-  test('dynamic links page: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/dynamic`);
-    await page.waitForTimeout(500); // allow JS to insert link
+  test('dynamic links page: detects JS-inserted extensionless MKV link', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/dynamic`);
+      await page.waitForTimeout(500); // allow JS to insert link
 
-    const popup = await extension.openPopup();
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/files/movie`);
 
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    expect(items.join(' ')).not.toContain('movie');
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
 
-    await extension.close();
-    fixtureServer.close();
+      expect(urls).toContain(`${baseUrl}/files/movie`);
+      expect(filenames).toContain('movie.mkv');
+      expect(categories).toContain('video');
+    });
   });
 
-  test('manifest page: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/manifest`);
-    await page.waitForTimeout(500); // allow XHR to fire
+  test('manifest page: detects XHR-fetched HLS manifest with spoofed MIME', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/manifest`);
+      await page.waitForTimeout(500); // allow XHR to fire
 
-    const popup = await extension.openPopup();
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/media/index.m3u8?token=1`);
 
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    expect(items.join(' ')).not.toContain('index.m3u8');
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
 
-    await extension.close();
-    fixtureServer.close();
+      expect(urls).toContain(`${baseUrl}/media/index.m3u8?token=1`);
+      expect(filenames).toContain('index.m3u8');
+      expect(categories).toContain('video');
+    });
   });
 
-  test('alist page: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/alist`);
-    await page.waitForTimeout(500);
+  test('Alist page: detects files from API list and /d/ endpoints', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/alist`);
+      await page.waitForTimeout(500);
 
-    const popup = await extension.openPopup();
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/d/video.mkv`);
 
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    expect(items.join(' ')).not.toContain('video.mkv');
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
 
-    await extension.close();
-    fixtureServer.close();
+      expect(urls).toContain(`${baseUrl}/d/video.mkv`);
+      expect(filenames).toContain('video.mkv');
+      expect(categories).toContain('video');
+    });
   });
 
-  test('autoindex page: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/autoindex/`);
+  test('autoindex page: detects file and subdirectory links', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { tabId } = await extension.openPage(`${baseUrl}/autoindex/`);
+      const popup = await extension.openPopup(tabId);
 
-    const popup = await extension.openPopup();
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/autoindex/report.pdf`);
 
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    expect(items.join(' ')).not.toContain('report.pdf');
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
 
-    await extension.close();
-    fixtureServer.close();
+      expect(urls).toContain(`${baseUrl}/autoindex/report.pdf`);
+      expect(filenames).toContain('report.pdf');
+      expect(categories).toContain('document');
+    });
   });
 
-  test('referer-protected endpoint: expected filenames not found in popup list', async () => {
-    const fixtureServer = createFixtureServer();
-    await new Promise<void>((resolve) => fixtureServer.listen(4173, '127.0.0.1', resolve));
-    const extension = await launchExtension();
-    const page = await extension.context.newPage();
-    await page.goto(`${FIXTURE_BASE}/allowed-page`);
+  test('referer-protected endpoint: requires correct Referer for download', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { tabId } = await extension.openPage(`${baseUrl}/allowed-page`);
+      const popup = await extension.openPopup(tabId);
 
-    const popup = await extension.openPopup();
-    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.url).filter(Boolean), { timeout: 5000 })
+        .toContain(`${baseUrl}/referer-required`);
 
-    const items = await popup.locator('.resource-list .resource-item').allTextContents();
-    expect(items.join(' ')).not.toContain('referer-required');
+      const resources = await extension.readResourceList(popup);
+      const urls = resources.map(r => r.url).filter(Boolean);
+      const filenames = resources.map(r => r.filename).filter(Boolean);
+      const categories = resources.map(r => r.category).filter(Boolean);
 
-    await extension.close();
-    fixtureServer.close();
+      expect(urls).toContain(`${baseUrl}/referer-required`);
+      expect(filenames).toContain('referer-required');
+      expect(categories).toContain('other');
+    });
+  });
+
+  test.fail('guard spec: fails when expected file is absent from popup list', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { tabId } = await extension.openPage(`${baseUrl}/direct`);
+      const popup = await extension.openPopup(tabId);
+
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(async () => (await extension.readResourceList(popup)).map(r => r.filename).filter(Boolean), { timeout: 5000 })
+        .toContain('definitely-not-present.mp4');
+    });
   });
 });
