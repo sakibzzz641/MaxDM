@@ -5,7 +5,8 @@ test('popup opens in Chromium and exposes the resource list', async () => {
   const extension = await launchExtension();
   try {
     const popup = await extension.openPopup();
-    await expect(popup.locator('.resource-list')).toBeVisible();
+    // Wait for the stable resource list element (renders in all states: loading, empty, with resources)
+    await popup.locator('.resource-list').waitFor({ state: 'visible', timeout: 5000 });
     const resources = await extension.readResourceList(popup);
     expect(Array.isArray(resources)).toBe(true);
   } finally {

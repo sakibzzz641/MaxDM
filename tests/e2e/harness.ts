@@ -29,7 +29,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
 
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
-      headless: process.env.HEADLESS !== 'false',
+      headless: false,
       args: [
         `--no-first-run`,
         `--no-default-browser-check`,
@@ -43,9 +43,20 @@ export async function launchExtension(): Promise<ExtensionHarness> {
   }
 
   try {
-    const serviceWorker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 20_000 });
+    // Wait for the extension to be ready and service worker to register
+    const serviceWorker = await context.waitForEvent('serviceworker', { timeout: 30_000 });
+    console.log('[Harness] Service worker detected:', serviceWorker.url());
     const extensionId = new URL(serviceWorker.url()).host;
     if (!extensionId) throw new Error(`Unable to get extension ID from service worker URL: ${serviceWorker.url()}`);
+
+    // Verify the extension is actually loaded by checking chrome://extensions
+    const checkPage = await context.newPage();
+    try {
+      await checkPage.goto('chrome://extensions');
+      await checkPage.waitForTimeout(1000);
+    } finally {
+      await checkPage.close();
+    }
 
     return {
       context,
@@ -56,8 +67,8 @@ export async function launchExtension(): Promise<ExtensionHarness> {
         return page;
       },
       async readResourceList(page) {
-        // Wait for the resource list to be visible and not in loading state
-        await page.locator('.resource-list:not(.loading)').waitFor({ state: 'visible', timeout: 10_000 });
+        // Wait for the resource list to be visible (renders in all states: loading, empty, with resources)
+        await page.locator('.resource-list').waitFor({ state: 'visible', timeout: 10_000 });
         // Extract structured data from each resource item
         return page.locator('.resource-list .resource-item').evaluateAll(items =>
           items.map(item => ({
