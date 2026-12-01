@@ -383,7 +383,7 @@ export default defineBackground(() => {
             // We'll just forward; offscreen fetches master itself. Pass streamId + variantId + a fetch URL by looking up storage.
             let playlistUrl = message.streamId;
             // Try to find the stream resource in all tabs.
-            (globalThis as any).chrome.runtime.sendMessage(message).catch(() => {});
+            setTimeout(() => { (globalThis as any).chrome.runtime.sendMessage(message).catch(() => {}); }, 500);
           } catch { /* ignore */ }
         })();
         sendResponse({ ok: true, queued: true });
@@ -473,7 +473,34 @@ export default defineBackground(() => {
     }
   } catch { /* ignore */ }
 
-  // Handle offscreen ticks.
+  // Handle offscreen loaded/ticks.
+  try {
+    browser.runtime.onMessage.addListener((message: any) => {
+      if (message?.type === 'OFFSCREEN_LOADED') {
+        console.log('[MaxDM] offscreen loaded');
+        return false;
+      }
+      if (message?.type === 'OFFSCREEN_JOB_START') {
+        console.log('[MaxDM] job start', message.streamId);
+        return false;
+      }
+      if (message?.type === 'OFFSCREEN_SEGMENTS') {
+        return false;
+      }
+      if (message?.type === 'JOB_PROGRESS' || message?.type === 'JOB_COMPLETE' || message?.type === 'JOB_FAILED') {
+        return false;
+      }
+      if (message?.type === 'DOWNLOAD_READY') {
+        try {
+          (globalThis as any).chrome.downloads.download({ url: message.url, filename: 'stream.ts', saveAs: false }, () => {});
+        } catch (e) {
+          console.log('[MaxDM] download err', String(e));
+        }
+        return false;
+      }
+      return false;
+    });
+  } catch { /* ignore */ }
   try {
     browser.runtime.onMessage.addListener((message: any) => {
       if (message?.type === 'OFFSCREEN_TICK') {

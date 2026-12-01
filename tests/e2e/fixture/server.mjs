@@ -197,7 +197,7 @@ ${base}/stream/v3.m3u8
     if (url.pathname === '/stream/v1.m3u8' || url.pathname === '/stream/v2.m3u8' || url.pathname === '/stream/v3.m3u8') {
       const host = request.headers.host;
       const base = `http://${host}`;
-      const segs = Array.from({ length: 5 }, (_, i) => `#EXTINF:4.0,\\n${base}/stream/seg.ts?n=${i}\\n`).join('');
+      const segs = Array.from({ length: 5 }, (_, i) => `#EXTINF:4.0,\n${base}/stream/seg.ts?n=${i}\n`).join('');
       const pl = `#EXTM3U
 #EXT-X-TARGETDURATION:4
 #EXT-X-MEDIA-SEQUENCE:0

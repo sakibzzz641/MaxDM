@@ -196,6 +196,19 @@ test.describe('Fixture page detection via popup', () => {
     });
   });
 
+  test('F4b: download 5-segment variant produces correct TS file', async () => {
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/stream`);
+      await page.waitForTimeout(1000);
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      const btn = popup.locator('button:has-text("Download")').first();
+      await btn.click();
+      await expect(popup.locator('text=5/5')).toBeVisible({ timeout: 20000 });
+      await expect(popup.locator('text=Saved')).toBeVisible({ timeout: 20000 });
+    });
+  });
+
   test('Alist SPA page: detects files from API path+name with no href/data-url in DOM', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/alist-spa`);

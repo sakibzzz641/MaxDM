@@ -1,6 +1,7 @@
 import { parsePlaylist } from '../../shared/hls';
 import { parseSegments, runEngine } from '../../shared/streamEngine';
 
+(globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_LOADED' }).catch(() => {});
 let ticks = 0;
 setInterval(() => {
   ticks++;
@@ -8,6 +9,7 @@ setInterval(() => {
 }, 1000);
 
 async function runJob(msg: any) {
+  (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_START', streamId: msg.streamId }).catch(() => {});
   const { streamId, playlistUrl, referer } = msg;
   const headers: any = referer ? { Referer: referer } : {};
   const fetcher = (url: string, init?: any) => fetch(url, { ...init, headers: { ...headers, ...(init?.headers || {}) } }).then(r => {
@@ -35,6 +37,7 @@ async function runJob(msg: any) {
   }
   const pl = parsePlaylist(text, resolvedUrl);
   const segments = pl.type === 'media' ? pl.data.segments.map((s: any) => ({ url: s.uri, map: s.map })) : [];
+
   const root = await navigator.storage.getDirectory();
   const fileName = 'stream_' + Date.now() + '.ts';
   const fileHandle = await root.getFileHandle(fileName, { create: true });
@@ -51,9 +54,8 @@ async function runJob(msg: any) {
   });
   const file = await fileHandle.getFile();
   const url = URL.createObjectURL(file);
-  (globalThis as any).chrome.downloads.download({ url, filename: 'stream.ts', saveAs: false }, (id: number) => {
-    setTimeout(() => { URL.revokeObjectURL(url); root.removeEntry(fileName).catch(() => {}); }, 10000);
-  });
+  (globalThis as any).chrome.runtime.sendMessage({ type: 'DOWNLOAD_READY', streamId, url, fileName }).catch(() => {});
+  setTimeout(() => { URL.revokeObjectURL(url); root.removeEntry(fileName).catch(() => {}); }, 15000);
   (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_COMPLETE', streamId }).catch(() => {});
 }
 
