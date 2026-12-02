@@ -389,6 +389,16 @@ export default defineBackground(() => {
         return false;
       }
 
+      if (message?.type === 'CANCEL_STREAM_DOWNLOAD') {
+        void (async () => {
+          try {
+            await (globalThis as any).chrome.runtime.sendMessage({ type: 'CANCEL_STREAM_DOWNLOAD', streamId: message.streamId, playlistUrl: message.playlistUrl, referer: message.referer }).catch(() => { });
+          } catch { /* ignore */ }
+        })();
+        sendResponse({ ok: true, cancelled: true });
+        return false;
+      }
+
       if (message?.type === 'ENSURE_OFFSCREEN') {
         void (async () => {
           const ok = await ensureEngineDocument();

@@ -310,6 +310,39 @@ test.describe('Fixture page detection via popup', () => {
     });
   });
 
+  test('F4D: Cancel stops the stream download and cleans up', async () => {
+    test.setTimeout(90_000);
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/stream`);
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await popup.locator('button:has-text("Download")').first().click({ timeout: 10000 });
+      await expect(popup.locator('text=Queued')).toBeVisible({ timeout: 5000 });
+      await expect(popup.locator('button:has-text("Cancel")')).toBeVisible({ timeout: 10000 });
+      await popup.locator('button:has-text("Cancel")').evaluate((el) => (el as HTMLButtonElement).click());
+      await expect(popup.locator('text=Cancelled')).toBeVisible({ timeout: 20000 });
+      const saved = await waitForStreamCleanup(extension, 60000);
+      expect(saved.ok).toBe(true);
+      expect(saved.error).toContain('CANCELLED');
+    });
+  });
+
+  test('F4D: popup close does not stop the stream download job', async () => {
+    test.setTimeout(120_000);
+    await withFixture(async ({ baseUrl, extension }) => {
+      const { page, tabId } = await extension.openPage(`${baseUrl}/stream`);
+      const popup = await extension.openPopup(tabId);
+      await expect(popup.locator('.resource-list')).toBeVisible({ timeout: 5000 });
+      await popup.locator('button:has-text("Download")').first().click({ timeout: 10000 });
+      await expect(popup.locator('text=Queued')).toBeVisible({ timeout: 5000 });
+      await popup.close();
+      const saved = await waitForStreamCleanup(extension, 60000);
+      expect(saved.ok).toBe(true);
+      expect(saved.size).toBe(TS_PACKET_SIZE * PACKETS_PER_SEGMENT * STREAM_SEGMENT_COUNT);
+      expect(saved.sha256).toBeTruthy();
+    });
+  });
+
   test('Alist SPA page: detects files from API path+name with no href/data-url in DOM', async () => {
     await withFixture(async ({ baseUrl, extension }) => {
       const { page, tabId } = await extension.openPage(`${baseUrl}/alist-spa`);

@@ -7,7 +7,7 @@ setInterval(() => {
   try { (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_TICK', ticks }); } catch (e) {}
 }, 1000);
 
-async function runJob(msg: any) {
+async function runJob(msg: any, signal: { cancelled: boolean }) {
   const { streamId, playlistUrl, referer } = msg;
   const headers: any = referer ? { Referer: referer } : {};
   const fetcher = (url: string, init?: any) => fetch(url, { ...init, headers: { ...headers, ...(init?.headers || {}) } }).then(r => {
@@ -49,7 +49,6 @@ async function runJob(msg: any) {
   const fileHandle = await root.getFileHandle(fileName, { create: true });
   const writable = await fileHandle.createWritable();
   const writer = { write: (c: ArrayBuffer) => writable.write(c), close: () => writable.close() };
-  const signal = { cancelled: false };
   try {
     const result = await runEngine(segments, {
       fetch: fetcher as any,
@@ -61,9 +60,10 @@ async function runJob(msg: any) {
       decrypt,
     });
     if (!result.ok || signal.cancelled) {
+      const error = signal.cancelled ? 'CANCELLED' : 'STREAM_FAILED';
       try { await root.removeEntry(fileName); } catch { /* ignore */ }
-      (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: true }).catch(() => {});
-      if (!signal.cancelled) (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_FAILED', streamId, error: 'STREAM_FAILED' }).catch(() => {});
+      (globalThis as any).chrome.runtime.sendMessage({ type: 'OFFSCREEN_JOB_CLEANED', streamId, fileName, ok: true, error }).catch(() => {});
+      (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_FAILED', streamId, error }).catch(() => {});
       return;
     }
   } catch (e) {
@@ -90,11 +90,19 @@ async function runJob(msg: any) {
   (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_COMPLETE', streamId }).catch(() => {});
 }
 
+let activeJobSignal: { cancelled: boolean } | null = null;
+
 (globalThis as any).chrome.runtime.onMessage.addListener((msg: any) => {
   if (msg && msg.type === 'START_STREAM_DOWNLOAD') {
-    runJob(msg).catch((e: any) => {
+    const signal = { cancelled: false };
+    activeJobSignal = signal;
+    runJob(msg, signal).catch((e: any) => {
       (globalThis as any).chrome.runtime.sendMessage({ type: 'JOB_FAILED', streamId: msg.streamId, error: String(e) }).catch(() => {});
     });
+    return false;
+  }
+  if (msg && msg.type === 'CANCEL_STREAM_DOWNLOAD') {
+    if (activeJobSignal) activeJobSignal.cancelled = true;
     return false;
   }
   return false;
